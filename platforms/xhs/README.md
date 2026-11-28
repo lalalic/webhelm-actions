@@ -55,14 +55,24 @@ python3 ~/.local/webhelm/platforms/xhs/scripts/research-media.py \
   --model tiny --language zh
 ```
 
-Alternatively use `--url-file /private/path/to/authorized-url.txt` (one
-authorized HTTPS XHS post or direct media URL; protect the file). The script
-tries the installed yt-dlp without importing login credentials or changing
-site restrictions. If the extractor fails, report the download blocker;
-do not claim the source was downloaded. The script validates audio and
-duration using ffprobe, extracts mono 16 kHz PCM audio with FFmpeg, then runs
-Whisper on Worknode and checks timestamp bounds. The output directory must
-be new and outside any Git checkout. A successful `receipt.json` refers
-to the real `audio.json` transcript; source text and private media are
-not committed. Use a higher-quality model for actual research when needed,
-and inspect source video frames separately before drawing editing conclusions.
+For an explicitly authorized direct HTTPS media file, use
+`--url-file /private/path/to/authorized-url.txt` instead. This downloads
+a complete media response from the XHS CDN using ordinary HTTPS, with
+no yt-dlp dependency, no credential extraction, no redirect following,
+and no attempt to resolve a blob URL or bypass player restrictions.
+Post-page URLs are not direct media files.
+
+For separate authorized video and audio tracks, use
+`--video /path/to/video.m4s --audio /path/to/audio.m4a` (or the respective
+`--video-url-file` and `--audio-url-file` inputs for direct media).
+The inputs must be independently probeable media tracks with matching
+durations, not incomplete arbitrary fragments. FFmpeg combines them
+without re-encoding; ffprobe verifies the merged media before Whisper.
+
+The script extracts mono 16 kHz PCM audio and produces a timestamped
+`audio.json` and validated `receipt.json` in a new private directory
+outside source Git. No raw source media or private URLs are committed.
+The browser must first expose an authorized downloadable source; if only
+an unready blob player is present, source acquisition remains blocked.
+Use a higher-quality model for actual research when needed, and inspect
+source frames separately before drawing editing conclusions.

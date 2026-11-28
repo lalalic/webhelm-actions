@@ -11,7 +11,8 @@ from pathlib import Path
 import subprocess
 import sys
 from urllib.parse import urlsplit
-import tempfile
+from urllib.request import Request, HTTPRedirectHandler, build_opener
+from urllib.error import URLError, HTTPError
 
 
 class ResearchError(Exception):
@@ -35,14 +36,57 @@ def authorized_url(url):
         u = urlsplit(url)
         host = u.hostname or ""
         return (u.scheme == "https" and not u.username and not u.password
-                and u.port in (None, 443) and
-                (host == "www.xiaohongshu.com" or
-                 host.endswith(".xhscdn.com")))
+                and u.port in (None, 443) and host.endswith(".xhscdn.com"))
     except ValueError:
         return False
 
 
-def probe(path):
+class RejectRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise ResearchError("download: redirect not followed")
+
+
+def download_media(url, path):
+    if not authorized_url(url):
+        raise ResearchError("download: expected direct authorized HTTPS media URL")
+    limit = 1024 * 1024 * 1024
+    temp = path.with_suffix(".part")
+    try:
+        with build_opener(RejectRedirect()).open(
+            Request(url, headers={"Accept": "video/*, audio/*, application/octet-stream"}),
+            timeout=30
+        ) as response:
+            content_type = response.headers.get_content_type()
+            if not (content_type.startswith(("video/", "audio/")) or
+                    content_type == "application/octet-stream"):
+                raise ResearchError("download: response is not a media file")
+            if int(response.headers.get("Content-Length", "0")) > limit:
+                raise ResearchError("download: file too large")
+            if response.status != 200:
+                raise ResearchError("download: expected complete media response")
+            size = 0
+            with temp.open("xb") as out:
+                while True:
+                    chunk = response.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    size += len(chunk)
+                    if size > limit:
+                        raise ResearchError("download: file too large")
+                    out.write(chunk)
+            if not size:
+                raise ResearchError("download: empty response")
+            expected = int(response.headers.get("Content-Length", "0"))
+            if expected and size != expected:
+                raise ResearchError("download: incomplete response")
+        temp.rename(path)
+    except (OSError, URLError, HTTPError, ValueError) as exc:
+        raise ResearchError(f"download: {type(exc).__name__}") from None
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def probe(path, required="audio"):
     try:
         result = json.loads(run([
             "ffprobe", "-v", "error", "-show_entries",
@@ -50,10 +94,10 @@ def probe(path):
         ], "probe", 60))
         duration = float(result["format"]["duration"])
         streams = {s["codec_type"] for s in result["streams"]}
-        if not math.isfinite(duration) or duration <= 0 or "audio" not in streams:
+        if not math.isfinite(duration) or duration <= 0 or required not in streams:
             raise ValueError()
     except (ValueError, KeyError, TypeError):
-        raise ResearchError("probe: no verified audio stream or duration") from None
+        raise ResearchError("probe: required stream or duration unavailable") from None
     return duration, streams
 
 
@@ -62,7 +106,11 @@ def main():
     src = p.add_mutually_exclusive_group(required=True)
     src.add_argument("--input", type=Path, help="Existing authorized local media")
     src.add_argument("--url-file", type=Path,
-                     help="Private file containing one authorized HTTPS XHS media/post URL")
+                     help="Private file containing one authorized direct HTTPS media URL")
+    src.add_argument("--video", type=Path, help="Existing authorized video-only file")
+    src.add_argument("--video-url-file", type=Path, help="Private direct video URL file")
+    p.add_argument("--audio", type=Path, help="Existing authorized separate audio file")
+    p.add_argument("--audio-url-file", type=Path, help="Private direct audio URL file")
     p.add_argument("--output-dir", type=Path, required=True,
                    help="New private directory outside source Git")
     p.add_argument("--model", choices=["tiny", "base", "small", "medium",
@@ -70,38 +118,41 @@ def main():
     p.add_argument("--language", choices=["zh", "en", "yue"], default="zh")
     a = p.parse_args()
     try:
-        if a.input is not None and not a.input.is_file():
-            raise ResearchError("input: local media file unavailable")
-        url = None
-        if a.url_file:
-            url = a.url_file.read_text(encoding="utf-8").strip()
-            if not authorized_url(url) or "\n" in url or "\r" in url:
-                raise ResearchError("input: expected one authorized HTTPS XHS URL")
+        separate = a.video is not None or a.video_url_file is not None
+        if separate != bool(a.audio or a.audio_url_file) or (a.audio and a.audio_url_file):
+            raise ResearchError("input: separate video requires exactly one separate audio source")
         a.output_dir = a.output_dir.expanduser().resolve()
         if a.output_dir.exists():
             raise ResearchError("output-dir: must be a new directory")
-        # Refuse to store copied third-party material under a source checkout.
         if any((parent / ".git").exists() for parent in a.output_dir.parents):
             raise ResearchError("output-dir: must be outside source Git")
         a.output_dir.mkdir(mode=0o700, parents=True)
-        media = a.input.resolve() if a.input else None
-        if url:
-            # Use a private temporary batch file, not URL-bearing command lines
-            # or output logs. No login/cookie extraction or extractor workarounds.
-            with tempfile.TemporaryDirectory(prefix="xhs-url-") as tmp:
-                url_file = Path(tmp) / "source.txt"
-                url_file.write_text(url + "\n", encoding="utf-8")
-                url_file.chmod(0o600)
-                run(["yt-dlp", "--ignore-config", "--no-playlist", "--no-progress",
-                     "--socket-timeout", "15", "--retries", "0",
-                     "--merge-output-format", "mp4", "-o",
-                     str(a.output_dir / "media.%(ext)s"), "--batch-file",
-                     str(url_file)], "download", 600)
-            candidates = [f for f in a.output_dir.glob("media.*")
-                          if f.is_file() and f.suffix not in (".part", ".ytdl")]
-            if len(candidates) != 1:
-                raise ResearchError("download: expected one completed media file")
-            media = candidates[0]
+
+        def resolve_media(local, url_file, filename):
+            if local is not None:
+                if not local.is_file():
+                    raise ResearchError("input: local media file unavailable")
+                return local.resolve()
+            url = url_file.read_text(encoding="utf-8").strip()
+            if not authorized_url(url) or "\n" in url or "\r" in url:
+                raise ResearchError("input: expected one authorized direct HTTPS media URL")
+            path = a.output_dir / filename
+            download_media(url, path)
+            return path
+
+        if separate:
+            video = resolve_media(a.video, a.video_url_file, "video.media")
+            audio_source = resolve_media(a.audio, a.audio_url_file, "sound.media")
+            vd, _ = probe(video, required="video")
+            ad, _ = probe(audio_source)
+            if abs(vd-ad) > max(1.0, vd*0.02):
+                raise ResearchError("merge: track durations do not match")
+            media = a.output_dir / "media.mp4"
+            run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(video),
+                 "-i", str(audio_source), "-map", "0:v:0", "-map", "1:a:0",
+                 "-c", "copy", str(media)], "merge", 600)
+        else:
+            media = resolve_media(a.input, a.url_file, "media.download")
         duration, streams = probe(media)
         audio = a.output_dir / "audio.wav"
         run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(media),
@@ -123,7 +174,8 @@ def main():
             raise ResearchError("stt: invalid timestamp evidence")
         if not segments or not str(transcript.get("text", "")).strip():
             raise ResearchError("stt: no speech transcribed")
-        receipt = {"status": "complete", "source": "download" if url else "local_file",
+        receipt = {"status": "complete", "source": "direct_download" if (a.url_file or a.video_url_file or a.audio_url_file) else "local_file",
+                   "separate_tracks": separate,
                    "duration_seconds": round(duration, 3),
                    "audio_duration_seconds": round(audio_duration, 3),
                    "video_stream": "video" in streams, "model": a.model,
