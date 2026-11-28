@@ -101,3 +101,68 @@ test('post lookup requires an observed saved card and does not infer other perso
  const miss=await research({config:{operation:'post',note_id:'abcdef123456abcdef123456'},helpers:h});
  assert.equal(miss.status,'not_found');assert.equal(miss.ok,false);
 });
+
+function followedHarness(details={},options={}){
+ const {h,calls}=harness(details);
+ const originalJs=h.js, originalGoto=h.goto_url, originalPage=h.page_info;
+ const authorUrl='https://www.xiaohongshu.com/user/profile/abcdef123456abcdef123456';
+ let authorPage=false,detailPage=false;
+ h.goto_url=async u=>{authorPage=u.startsWith(authorUrl);detailPage=false;return originalGoto(u)};
+ for(const fn of ['new_tab','close_tab','switch_tab','activate_tab'])h[fn]=async()=>{throw Error('unexpected tab operation '+fn)};
+ h.page_info=async()=>{
+   const p=await originalPage();
+   if(authorPage&&!detailPage)return {url:authorUrl+'?xsec_token=PRIVATE',title:'Film Studio - 小红书'};
+   if(authorPage&&options.wrongNote)return {...p,url:authorUrl};
+   return p;
+ };
+ h.js=async source=>{
+   if(source.includes("span.shows"))return "open";
+   if(source.includes(".xhs-relation-name")){
+     if(options.ambiguous)return {status:'ambiguous'};
+     assert.ok(source.includes('Film Studio'));
+     return {status:'destination',url:options.destination??authorUrl+'?xsec_token=PRIVATE'};
+   }
+   if(source.includes('a.click();return true;'))detailPage=true;
+   return originalJs(source);
+ };
+ return {h,calls,authorUrl};
+}
+test('author catalog follows exact name, returns visible author cards without opening or switching tabs',async()=>{
+ const {h,calls,authorUrl}=followedHarness();
+ const r=await research({config:{operation:'author',author_name:'Film Studio',scan_limit:2},helpers:h});
+ assert.equal(r.status,'complete');assert.equal(r.author_url,authorUrl);
+ assert.equal(r.cards.length,2);assert.equal(r.cards[0].author,'Film Studio');assert.equal(r.cards[0].collected,null);
+ assert.equal(r.publication_allowed,false);
+ assert.equal(calls.filter(x=>x[0]==='goto'&&x[1].startsWith(authorUrl)).length,1);
+ assert.ok(!JSON.stringify(r).includes('PRIVATE'));
+});
+test('author post reuses observed card and preserves detail/media evidence without claiming collection membership',async()=>{
+ const {h}=followedHarness({[id1]:detail('42')});
+ const r=await research({config:{operation:'post',author_name:'Film Studio',note_id:id1,comment_limit:1},helpers:h});
+ assert.equal(r.status,'complete');assert.equal(r.selected.note_id,id1);
+ assert.equal(r.selected.collected,null);assert.equal(r.selected.evidence.author_card,true);
+ assert.equal(r.selected.evidence.collection_card,false);
+ assert.equal(r.selected.metrics.comments.value,42);
+ assert.equal(r.selected.media.video_source_url,undefined);
+});
+test('author research returns observed text as partial if comment totals are unavailable',async()=>{
+ const {h}=followedHarness({[id1]:{found:true,ready:false,heading:'Film technique',body:'Example',sample:[]}});
+ const r=await research({config:{operation:'post',author_name:'Film Studio',note_id:id1,detail_wait_ms:1000},helpers:h});
+ assert.equal(r.status,'partial');assert.equal(r.selected.text,'Example');
+ assert.equal(r.selected.metrics.comments.value,null);
+ assert.equal(r.selected.qualifies_comment_threshold,false);
+});
+test('author research fails closed on mismatching post identity or ambiguous author',async()=>{
+ const {h}=followedHarness({[id1]:detail('42')},{wrongNote:true});
+ const r=await research({config:{operation:'post',author_name:'Film Studio',note_id:id1,detail_wait_ms:1000},helpers:h});
+ assert.equal(r.status,'blocked');assert.equal(r.reason,'note_identity_not_verified');assert.equal(r.selected,null);
+ const ambiguous=await research({config:{operation:'author',author_name:'Film Studio'},helpers:followedHarness({},{ambiguous:true}).h});
+ assert.equal(ambiguous.reason,'followed_author_ambiguous');
+});
+
+test('same-tab author navigation rejects a non-XHS destination',async()=>{
+ const {h,calls}=followedHarness({},{destination:'https://invalid.example/user/profile/abcdef'});
+ const r=await research({config:{operation:'author',author_name:'Film Studio'},helpers:h});
+ assert.equal(r.reason,'author_profile_destination_invalid');
+ assert.equal(calls.some(x=>x[0]==='goto'&&x[1].includes('invalid.example')),false);
+});

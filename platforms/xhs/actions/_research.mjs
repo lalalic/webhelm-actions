@@ -121,24 +121,97 @@ function normalizeDetail(data, candidate, observedAt, limit, includeMediaUrl=fal
     sampled_count:sample.length,
     sampled_coverage:'visible_loaded_dom_only',
     observed_at:observedAt,
-    evidence:{collection_card:true,detail_loaded:!!data.ready,comment_total_from:'detail .comments-el .total'}
+    evidence:{collection_card:candidate.collected===true,author_card:candidate.collected===null,
+      detail_loaded:candidate.collected===true?!!data.ready:!!data.found,comment_total_from:comments.value!==null?'detail .comments-el .total':null}
   };
 }
 async function currentProfile(h) {
   // XHS keeps network requests alive; waiting for full load can timeout even
   // when the signed-in DOM has already hydrated. Check the existing tab first.
-  let profile=await h.js(ownProfileScript);
-  if (!profile) await navigateReadOnly(h,`${XHS}/explore`);
-  for (let i=0;i<12;i++) {
-    try { profile=await h.js(ownProfileScript); } catch { profile=''; }
-    if (profile && new URL(profile).hostname==='www.xiaohongshu.com' &&
-        /^\/user\/profile\/[a-z0-9]+$/i.test(new URL(profile).pathname)) break;
+  const valid=raw=>{
+    try{const url=new URL(raw);return url.origin===XHS && /^\/user\/profile\/[a-z0-9]+$/i.test(url.pathname)
+      ?url.origin+url.pathname:null}catch{return null}
+  };
+  let profile=valid(await h.js(ownProfileScript).catch(()=>null));
+  if(profile)return profile;
+  await navigateReadOnly(h,`${XHS}/explore`);
+  for(let i=0;i<12;i++){
+    profile=valid(await h.js(ownProfileScript).catch(()=>null));
+    if(profile)return profile;
     await sleep(400);
   }
-  return profile;
+  return null;
 }
-async function collectCards(h,profile,limit,requestedId=null) {
-  await navigateReadOnly(h,`${profile}?tab=fav&subTab=note`);
+// Resolve only an exact display name in the signed-in account's visible following
+// list. Follow controls themselves are never clicked. Route the site's
+// synchronous profile-link navigation into the existing leased tab.
+async function followedProfile(h,profile,name) {
+  await navigateReadOnly(h,profile);
+  // The count can render before Vue binds its click handler. Verify the
+  // profile and the actual list, not just the synchronous click receipt.
+  let opened=false;
+  for(let i=0;i<24;i++){
+    const page=await h.page_info().catch(()=>null);
+    if(page?.url?.split('?')[0]!==profile){await sleep(350);continue;}
+    const state=await h.js(`(() => {
+      if(document.querySelector('.xhs-relation-name'))return 'open';
+      const e=[...document.querySelectorAll('span.shows')].find(x=>x.textContent.trim()==='关注'&&x.getBoundingClientRect().width>0);
+      if(!e || !e.parentElement.classList.contains('clickable'))return 'waiting';
+      if(${i} % 4===3)e.parentElement.click();
+      return 'waiting';
+    })()`).catch(()=>null);
+    if(state==='open'){opened=true;break;}
+    await sleep(450);
+  }
+  if(!opened)return {reason:'following_list_unavailable'};
+  let destination=null;
+  for(let i=0;i<16;i++){
+    const result=await h.js(`(() => {
+      const names=[...document.querySelectorAll('.xhs-relation-name')];
+      const matches=names.filter(e=>e.textContent.trim()===${JSON.stringify(name)});
+      if(matches.length>1)return {status:'ambiguous'};
+      if(matches.length===1){
+        const node=matches[0], link=node.closest('a[href]');
+        if(link)return {status:'destination',url:link.href};
+        // XHS uses window.open for this specific profile-name click.
+        // Capture its navigation destination synchronously, without opening
+        // a foreground tab. Always restore the original browser function.
+        const original=window.open;
+        let url=null;
+        try{
+          window.open=function(value){if(url===null)url=String(value||'');return null;};
+          node.click();
+        }finally{window.open=original;}
+        return url?{status:'destination',url}:{status:'unavailable'};
+      }
+      const last=names[names.length-1];
+      if(last)last.scrollIntoView({block:'end'});
+      return {status:'waiting'};
+    })()`).catch(()=>null);
+    if(result?.status==='ambiguous')return {reason:'followed_author_ambiguous'};
+    if(result?.status==='unavailable')return {reason:'author_same_tab_destination_unavailable'};
+    if(result?.status==='destination'){destination=result.url;break;}
+    await sleep(350);
+  }
+  if(!destination)return {reason:'author_not_found_in_loaded_following'};
+  let target=null;
+  try{target=new URL(destination,XHS)}catch{}
+  if(target?.origin!==XHS || !/^\/user\/profile\/[a-z0-9]+$/i.test(target.pathname) ||
+      target.username || target.password || target.pathname===new URL(profile).pathname)
+    return {reason:'author_profile_destination_invalid'};
+  await navigateReadOnly(h,target.href);
+  for(let i=0;i<24;i++){
+    const page=await h.page_info().catch(()=>null);
+    let url=null;
+    try{url=new URL(page?.url)}catch{}
+    if(url?.origin===XHS && url.pathname===target.pathname && page.title===name+' - 小红书')
+      return {url:url.origin+url.pathname};
+    await sleep(350);
+  }
+  return {reason:'author_profile_not_verified'};
+}
+async function collectCards(h,profile,limit,requestedId=null,author=null) {
+  if(!author)await navigateReadOnly(h,`${profile}?tab=fav&subTab=note`);
   let cards=[];
   for (let i=0;i<16;i++) {
     try { cards=await h.js(snapshotCardScript); } catch { cards=[]; }
@@ -157,16 +230,17 @@ async function collectCards(h,profile,limit,requestedId=null) {
   }
   // XHS loads more collection cards on scroll; never silently claim exhaustive coverage.
   for (let i=0;i<10 && cards.length<limit;i++) {
+    if(author && requestedId && cards.some(x=>x.note_id===requestedId))break;
     const count=cards.length;
     await h.js('window.scrollTo(0,document.body.scrollHeight)');
     await sleep(400);
     try { cards=await h.js(snapshotCardScript); } catch { cards=[]; }
     if(cards.length===count && i>=3) break;
   }
-  return cards.slice(0,limit);
+  return cards.slice(0,limit).map(card=>author?{...card,author,collected:null}:card);
 }
-async function openFromCollection(h,profile,card) {
-  await navigateReadOnly(h,`${profile}?tab=fav&subTab=note`);
+async function openFromCollection(h,profile,card,author=null) {
+  if(!author)await navigateReadOnly(h,`${profile}?tab=fav&subTab=note`);
   let clicked=false;
   for(let i=0;i<12;i++) {
     try { clicked=await h.js(`(() => {
@@ -181,8 +255,8 @@ async function openFromCollection(h,profile,card) {
   }
   return clicked;
 }
-async function extractDetail(h,card,sampleLimit,maxWaitMs,includeMediaUrl=false) {
-  let d=null;
+async function extractDetail(h,card,sampleLimit,maxWaitMs,includeMediaUrl=false,author=null) {
+  let d=null,identityVerified=false;
   const attempts=Math.ceil(maxWaitMs/500);
   for(let i=0;i<attempts;i++) {
     try { d=await h.js(detailScript); } catch { d=null; }
@@ -191,12 +265,18 @@ async function extractDetail(h,card,sampleLimit,maxWaitMs,includeMediaUrl=false)
       return {status:'blocked',reason:'post_detail_unavailable',note_id:card.note_id,url:sourceFor(card.note_id)};
     if(d?.auth_blocked)
       return {status:'blocked',reason:'login_required',note_id:card.note_id,url:sourceFor(card.note_id)};
-    if(d?.ready) break;
+    if(author){
+      // Verify the modal's note identity before accepting content.
+      let path='';
+      try{const u=new URL(current);if(u.origin===XHS)path=u.pathname}catch{}
+      identityVerified=path===`/explore/${card.note_id}`||path===`/discovery/item/${card.note_id}`;
+    }
+    if(d?.ready && (!author||identityVerified)) break;
     await sleep(500);
   }
   // Expand visible comment threads to improve coverage, without API calls or
   // any action that changes a post's comments, likes, saves, or publication.
-  if(d?.ready && sampleLimit > (d.sample?.length||0)) {
+  if(d?.ready && (!author||identityVerified) && sampleLimit > (d.sample?.length||0)) {
     for(let i=0;i<5;i++) {
       let opened=0;
       try { opened=await h.js(`(() => {
@@ -213,6 +293,10 @@ async function extractDetail(h,card,sampleLimit,maxWaitMs,includeMediaUrl=false)
       if((d.sample?.length||0)>=sampleLimit) break;
     }
   }
+  if(author && !identityVerified)return {status:'blocked',reason:'note_identity_not_verified',note_id:card.note_id};
+  if(author && d?.found && !d.ready && (d.heading||d.body)){
+    return {status:'partial',reason:'comment_detail_not_loaded',post:normalizeDetail(d,card,new Date().toISOString(),sampleLimit,includeMediaUrl)};
+  }
   if(!d?.ready) return {status:'blocked',reason:'comment_detail_not_loaded',note_id:card.note_id,
     url:sourceFor(card.note_id),likes_from_collection:parseMetric(card.likes_display),
     comments_verified:false,details_accessible:!!d?.found};
@@ -221,7 +305,7 @@ async function extractDetail(h,card,sampleLimit,maxWaitMs,includeMediaUrl=false)
 }
 
 /**
- * config: {operation:'collections'|'post', scan_limit:1..60,
+ * config: {operation:'collections'|'author'|'post', author_name?:exact followed display name, scan_limit:1..60,
  *          min_comments_exclusive:integer>=0, comment_limit:1..100,
  *          detail_wait_ms:1000..30000, note_id?:ID, note_url?:XHS URL}
  * Returns read-only, evidence-labelled metrics. Qualification requires a
@@ -229,7 +313,12 @@ async function extractDetail(h,card,sampleLimit,maxWaitMs,includeMediaUrl=false)
  */
 export default async function research({config:c={},helpers:h,log=()=>{}}) {
   const operation=c.operation||'collections';
-  if(!['collections','post'].includes(operation)) throw new TypeError('operation must be collections or post');
+  if(!['collections','author','post'].includes(operation)) throw new TypeError('operation must be collections, author or post');
+  const author=c.author_name;
+  if(author!==undefined&&(typeof author!=='string'||!author.trim()||author!==author.trim()||author.length>100))
+    throw new TypeError('author_name must be an exact followed display name');
+  if(operation==='author'&&!author)throw new TypeError('author operation requires author_name');
+  if(operation==='collections'&&author)throw new TypeError('author_name requires author or post operation');
   const limit=intOption(c.scan_limit,'scan_limit',20,MAX_CANDIDATES);
   const sampleLimit=intOption(c.comment_limit,'comment_limit',50,MAX_SAMPLES);
   const waitMs=intOption(c.detail_wait_ms,'detail_wait_ms',10000,30000);
@@ -240,8 +329,30 @@ export default async function research({config:c={},helpers:h,log=()=>{}}) {
   const requestedId=c.note_url?validXhsUrl(c.note_url):c.note_id||null;
   if(requestedId&&!noteIdPattern.test(requestedId))throw new TypeError('invalid note_id');
   if(operation==='post'&&!requestedId)throw new TypeError('post mode requires note_id or note_url');
+  if(operation==='author'&&requestedId)throw new TypeError('author catalog does not accept note_id or note_url; use post');
+
   const profile=await currentProfile(h);
   if(!profile) return {ok:false,status:'blocked',operation,reason:'login_or_own_profile_unavailable'};
+  if(author){
+    const target=await followedProfile(h,profile,author);
+    {
+      if(target.reason)return {ok:false,status:'blocked',operation,author,reason:target.reason,publication_allowed:false};
+      const list=await collectCards(h,target.url,operation==='post'?MAX_CANDIDATES:limit,requestedId,author);
+      const base={operation,author,author_url:target.url,observed_author_cards:list.length,
+        coverage:'visible_author_cards_only; not all author posts',source:'signed_in_xhs_browser_visible_dom',
+        publication_allowed:false};
+      if(operation==='author')return {...base,ok:list.length>0,status:list.length?'complete':'blocked',
+        ...(list.length?{}:{reason:'author_notes_unavailable_or_empty'}),cards:list};
+      const card=list.find(x=>x.note_id===requestedId);
+      if(!card)return {...base,ok:false,status:'not_found',reason:'post_not_found_in_loaded_author_cards',selected:null};
+      if(!await openFromCollection(h,target.url,card,author))
+        return {...base,ok:false,status:'blocked',reason:'author_card_not_available_for_click',selected:null};
+      const result=await extractDetail(h,card,sampleLimit,waitMs,c.include_media_url===true,author);
+      if(result.post)result.post.qualifies_comment_threshold=result.post.metrics.comments.value!==null&&result.post.metrics.comments.value>threshold;
+      return {...base,ok:result.status==='complete',status:result.status,selected:result.post??null,
+        ...(result.reason?{reason:result.reason}:{})};
+    }
+  }
   const list=await collectCards(h,profile,Math.max(limit,operation==='post'?60:limit),requestedId);
   if(!list.length) return {ok:false,status:'blocked',operation,reason:'collections_unavailable_or_empty',
     collection_url:`${profile}?tab=fav&subTab=note`,observed_at:new Date().toISOString()};

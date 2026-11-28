@@ -12,9 +12,23 @@ Use the parent Browser Workspace skill contract first. The
 
 ## Read-only research (`research` Action)
 
-Use `webhelm platform run xhs research --session-id SESSION_ID --config /path/to/options.json` in an **owned** signed-in browser Session. This is separate from creator `manage`: it reads **my saved posts** (not my posts or likes) and can retrieve a specific saved post by `note_id` or `note_url`. Never writes comments, changes likes/saves, or posts.
+Use `webhelm platform run xhs research --session-id SESSION_ID --config /path/to/options.json` in an **owned** signed-in browser Session. This is separate from creator `manage`: it reads **my saved posts** (not my posts or likes), or the visible note catalog of an explicitly named followed author, and can retrieve a specific note from either source by `note_id` or `note_url`. Never writes comments, changes likes/saves, or posts.
 
 Example `options.json`: `{"operation":"collections","scan_limit":20,"min_comments_exclusive":1000,"comment_limit":50}`; `operation:"post"` requires `note_id` or `note_url`. For a single post, `scan_limit` is only used for initial collection discovery. If a post is not in the loaded 60 collection cards, the action returns `not_found` instead of assuming it is absent from all saved posts.
+
+For author research, first list the author's visible posts with
+`{"operation":"author","author_name":"Exact followed display name","scan_limit":20}`.
+Then select a returned note ID and run
+`{"operation":"post","author_name":"Exact followed display name","note_id":"<note ID>","comment_limit":10}`.
+The action resolves the exact name through the signed-in account's following
+list and verifies the author's profile and selected note identity. Author navigation stays in the existing leased tab; no popup, tab activation or focus restoration is required. It returns
+only observed cards, not an exhaustive author history; `collected:null` means
+collection membership was not verified. Ambiguous or unavailable authors
+fail closed. If the identified post's text loads but comment metrics do not,
+the author-post response is `partial` with observed detail and missing
+metrics left null. The existing saved-post comment-threshold contract is unchanged.
+Video transcription and scene analysis remain separate Work Node steps, not
+claims made by the Action itself.
 
 The result distinguishes three engagement metrics: `likes`, `saves`, and **comments**. A confirmed comments metric comes only from the detail page's labelled `共 N 条评论`, not the card's like count or the number of loaded comments. `raw` is preserved and approximate Chinese/K suffixes are identified. When detail data is loading, blocked, or unavailable, the action returns a specific blocker and does not set comment count to zero or declare qualification. Sampled comment texts and reply flags are read from visible DOM only, without claiming exhaustive or unbiased coverage. Never store comment text in Git or expose access tokens. No publication authorization is inferred.
 
