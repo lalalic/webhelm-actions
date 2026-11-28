@@ -166,3 +166,42 @@ test('same-tab author navigation rejects a non-XHS destination',async()=>{
  assert.equal(r.reason,'author_profile_destination_invalid');
  assert.equal(calls.some(x=>x[0]==='goto'&&x[1].includes('invalid.example')),false);
 });
+
+test('media wait independently refreshes a late player without rereading comments',async()=>{
+ const initial=detail('42');initial.media={type:'unknown',video_source_available:false};
+ const {h}=followedHarness({[id1]:initial});
+ const old=h.js;let reads=0;
+ h.js=async source=>{
+   if(source.includes("const root=document.querySelector('.note-detail-mask')")&&!source.includes("const mask=document.querySelector('.note-detail-mask')")){
+     reads++;return {...detail('42').media,source_kind:'direct_https',ready_state:4};
+   }
+   return old(source);
+ };
+ const r=await research({config:{operation:'post',author_name:'Film Studio',note_id:id1,comment_limit:1,media_wait_ms:1000},helpers:h});
+ assert.equal(r.status,'complete');assert.equal(r.selected.media.status,'direct_source_observed');
+ assert.equal(r.selected.media.duration_seconds,72);assert.equal(reads,1);
+ assert.equal(r.selected.media.video_source_url,undefined);
+});
+test('blob-only playback and unknown player do not imply downloadable media or completed STT',async()=>{
+ const initial=detail('42');initial.media={type:'video',video_source_available:false,source_kind:'blob',ready_state:0,document_visibility:'hidden'};
+ const {h}=followedHarness({[id1]:initial});
+ const old=h.js;
+ h.js=async source=>{
+   if(source.includes("const root=document.querySelector('.note-detail-mask')")&&!source.includes("const mask=document.querySelector('.note-detail-mask')"))return initial.media;
+   return old(source);
+ };
+ const r=await research({config:{operation:'post',author_name:'Film Studio',note_id:id1,comment_limit:1,media_wait_ms:1000,include_media_url:true},helpers:h});
+ assert.equal(r.selected.media.status,'player_not_ready');
+ assert.equal(r.selected.media.video_source_url,undefined);
+ assert.equal(r.selected.media.stt.next_step,'obtain_authorized_local_media_before_stt');
+ assert.equal(r.selected.media.stt.status,'not_transcribed');
+ const unknown=detail('42');unknown.media={type:'unknown',video_source_available:false};
+ const u=await research({config:{operation:'post',author_name:'Film Studio',note_id:id1,comment_limit:1},helpers:followedHarness({[id1]:unknown}).h});
+ assert.equal(u.selected.media.stt.status,'unverified');
+});
+test('media wait is bounded and restricted to post research',async()=>{
+ const {h,calls}=harness();
+ for(const c of [{media_wait_ms:1000},{operation:'post',note_id:id1,media_wait_ms:15001},{operation:'post',note_id:id1,media_wait_ms:-1}])
+   await assert.rejects(research({config:c,helpers:h}),/media_wait_ms/);
+ assert.equal(calls.length,0);
+});

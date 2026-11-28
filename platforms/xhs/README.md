@@ -35,3 +35,34 @@ The result distinguishes three engagement metrics: `likes`, `saves`, and **comme
 ### Full post research / video speech transcription
 
 The ChatGPT command **`research <XHS post>`** is a higher-level *workflow*, not an alias for this single WebHelm Action. It should use `xhs research` for signed-in page metadata, **post正文**, comment count, collection/like totals, and visible comment replies, then inspect actual video media and invoke **Work Node** STT/Whisper for the video audio as a separate processing step. Do not describe UI captions or webpage text as STT. This read-only browser Action itself **does not transcribe audio** or store/download videos; its `media` field identifies a playable XHS video (when visible), duration if available, and `stt.status=not_transcribed` with next-step guidance. When the calling workflow can securely transfer the authorized video source to Work Node, it can explicitly request `include_media_url:true` (the result then contains a potentially signed, time-limited media URL: keep it private, never commit it or log it). The end-to-end ChatGPT response should combine observed post metadata, video/audio transcript with timestamps, frames/scene cues where obtained, and uncertainties; do not claim an STT transcript until actually produced.
+
+For single-post video research, set `media_wait_ms:6000` (0–15000 ms;
+defaults to 6000 when `include_media_url:true` for a post). Comment
+readiness and player readiness are separate. The result's `media.status`,
+`source_kind`, `ready_state`, and `document_visibility` identify a late
+or unready player, a browser-only blob stream, or an observed direct HTTPS
+source. Metadata `status:complete` is not evidence of a download or STT.
+The Action does not activate background tabs, bypass player restrictions,
+or retrieve hidden media URLs.
+
+Once authorized media is available, invoke the Worknode-only media-processing
+workflow on the Worknode's installed Action checkout:
+
+```sh
+python3 ~/.local/webhelm/platforms/xhs/scripts/research-media.py \
+  --input /absolute/path/to/authorized-video.mp4 \
+  --output-dir /private/tmp/xhs-study-result \
+  --model tiny --language zh
+```
+
+Alternatively use `--url-file /private/path/to/authorized-url.txt` (one
+authorized HTTPS XHS post or direct media URL; protect the file). The script
+tries the installed yt-dlp without importing login credentials or changing
+site restrictions. If the extractor fails, report the download blocker;
+do not claim the source was downloaded. The script validates audio and
+duration using ffprobe, extracts mono 16 kHz PCM audio with FFmpeg, then runs
+Whisper on Worknode and checks timestamp bounds. The output directory must
+be new and outside any Git checkout. A successful `receipt.json` refers
+to the real `audio.json` transcript; source text and private media are
+not committed. Use a higher-quality model for actual research when needed,
+and inspect source video frames separately before drawing editing conclusions.

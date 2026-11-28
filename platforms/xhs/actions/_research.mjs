@@ -51,14 +51,27 @@ const ownProfileScript = `(() => {
     .find(e => (e.textContent||'').trim()==='我');
   return a?.href?.split('?')[0]||'';
 })()`;
+// Video initialization is independent of comment hydration. Inspect only the
+// current detail's HTML player; a blob URL is not a downloadable source.
+const mediaScript = `(() => {
+  const root=document.querySelector('.note-detail-mask');
+  const v=root?.querySelector('video');
+  const src=v?.currentSrc||v?.src||v?.querySelector('source[src]')?.src||'';
+  const host=(()=>{try{const u=new URL(src);return u.protocol==='https:' &&
+    !u.username&&!u.password&&u.hostname.endsWith('.xhscdn.com')?u.hostname:null}catch{return null}})();
+  const type=v?'video':root?.querySelector('.swiper-slide img,.note-image-box img')?'images':'unknown';
+  return {type,video_source_available:!!host,video_source_host:host,
+    video_source_url:host?src:null,source_kind:host?'direct_https':src.startsWith('blob:')?'blob':src?'other':'missing',
+    ready_state:v?.readyState??null,network_state:v?.networkState??null,
+    error_code:v?.error?.code??null,document_visibility:document.visibilityState,
+    duration_seconds:Number.isFinite(v?.duration)&&v.duration>0?Math.round(v.duration*100)/100:null,
+    embedded_caption_tracks:v?.querySelectorAll('track').length||0};
+})()`;
 // Only read text nodes of the *currently opened* detail, not list card metrics.
 const detailScript = `(() => {
   const mask=document.querySelector('.note-detail-mask');
   const detail=mask?.querySelector('.note-container');
   const bar=mask?.querySelector('.engage-bar-container');
-  const video=mask?.querySelector('video');
-  const mediaUrl=video?.currentSrc || video?.src || '';
-  const mediaHost=(()=>{try{const u=new URL(mediaUrl);return u.protocol==='https:' && u.hostname.endsWith('.xhscdn.com')?u.hostname:null}catch{return null}})();
   const comments=mask?.querySelector('.comments-el');
   const text=e=>(e?.textContent||'').trim();
   const total=text(comments?.querySelector('.total'));
@@ -80,13 +93,39 @@ const detailScript = `(() => {
     comment_button_display:btn('.chat-wrapper'),
     sample:list,visible_comment_count:list.length,
     loading:!!(comments?.innerText||'').includes('加载中'),
-    media:{type:video?'video':(mask?.querySelector('.swiper-slide img,.note-image-box img')?'images':'unknown'),
-      video_source_available:!!mediaHost,video_source_host:mediaHost,
-      video_source_url:mediaHost?mediaUrl:null,
-      duration_seconds:Number.isFinite(video?.duration)&&video.duration>0?Math.round(video.duration*100)/100:null,
-      embedded_caption_tracks:video?.querySelectorAll('track').length||0},
+    media:${mediaScript},
     auth_blocked:/登录后|登录查看|扫码登录|请先登录/.test(detail?.innerText||'')};
 })()`;
+
+function noteIdentity(url,id){
+  try{const u=new URL(url);return u.origin===XHS &&
+    [`/explore/${id}`,`/discovery/item/${id}`].includes(u.pathname)}catch{return false}
+}
+function mediaStatus(m){
+  if(!m||m.type==='unknown')return 'unverified';
+  if(m.type==='images')return 'not_applicable';
+  if(m.video_source_available)return 'direct_source_observed';
+  if(m.error_code)return 'player_error';
+  if(m.ready_state===0)return 'player_not_ready';
+  if(m.source_kind==='blob')return 'browser_stream_only';
+  return 'source_unavailable';
+}
+async function refreshMedia(h,d,card,waitMs){
+  if(!d?.found||!waitMs||d.media?.video_source_available||d.media?.type==='images')return d;
+  const attempts=Math.ceil(waitMs/500);
+  for(let i=0;i<attempts;i++){
+    await sleep(500);
+    if(!noteIdentity((await h.page_info()).url,card.note_id))break;
+    let m=null;
+    try{m=await h.js(mediaScript)}catch{}
+    if(!m)continue;
+    if(!noteIdentity((await h.page_info()).url,card.note_id))break;
+    d={...d,media:m};
+    if(m.video_source_available||m.type==='images'||m.error_code||
+       (m.source_kind==='blob'&&m.ready_state>=2))break;
+  }
+  return d;
+}
 
 function normalizeDetail(data, candidate, observedAt, limit, includeMediaUrl=false) {
   const likes = parseMetric(data.likes_display || candidate.likes_display || '');
@@ -107,12 +146,16 @@ function normalizeDetail(data, candidate, observedAt, limit, includeMediaUrl=fal
     title:data.heading||candidate.title,author:candidate.author,
     collected: candidate.collected,
     text:data.body || null,
-    media:data.media?{type:data.media.type,video_source_available:data.media.video_source_available,
+    media:data.media?{type:data.media.type,status:mediaStatus(data.media),video_source_available:data.media.video_source_available,
+      source_kind:data.media.source_kind??null,ready_state:data.media.ready_state??null,
+      network_state:data.media.network_state??null,error_code:data.media.error_code??null,
+      document_visibility:data.media.document_visibility??null,
       video_source_host:data.media.video_source_host,duration_seconds:data.media.duration_seconds,
       embedded_caption_tracks:data.media.embedded_caption_tracks,
       ...(includeMediaUrl&&data.media.video_source_available?{video_source_url:data.media.video_source_url}:{}),
-      stt:{status:data.media.type==='video'?'not_transcribed':'not_applicable',
-        next_step:data.media.type==='video'?'transfer_authorized_video_to_worknode_and_run_stt':null}}:null,
+      stt:{status:data.media.type==='video'?'not_transcribed':data.media.type==='images'?'not_applicable':'unverified',
+        next_step:data.media.type==='video'?(data.media.video_source_available?
+          'transfer_authorized_video_to_worknode_and_run_stt':'obtain_authorized_local_media_before_stt'):null}}:null,
     metrics:{likes,saves,comments},
     comments_header:data.comments_header || null,
     comment_button_display:data.comment_button_display || null,
@@ -254,7 +297,7 @@ async function openFromCollection(h,profile,card,author=null) {
   }
   return clicked;
 }
-async function extractDetail(h,card,sampleLimit,maxWaitMs,includeMediaUrl=false,author=null) {
+async function extractDetail(h,card,sampleLimit,maxWaitMs,includeMediaUrl=false,author=null,mediaWaitMs=0) {
   let d=null,identityVerified=false;
   const attempts=Math.ceil(maxWaitMs/500);
   for(let i=0;i<attempts;i++) {
@@ -266,9 +309,7 @@ async function extractDetail(h,card,sampleLimit,maxWaitMs,includeMediaUrl=false,
       return {status:'blocked',reason:'login_required',note_id:card.note_id,url:sourceFor(card.note_id)};
     if(author){
       // Verify the modal's note identity before accepting content.
-      let path='';
-      try{const u=new URL(current);if(u.origin===XHS)path=u.pathname}catch{}
-      identityVerified=path===`/explore/${card.note_id}`||path===`/discovery/item/${card.note_id}`;
+      identityVerified=noteIdentity(current,card.note_id);
     }
     if(d?.ready && (!author||identityVerified)) break;
     await sleep(500);
@@ -292,6 +333,7 @@ async function extractDetail(h,card,sampleLimit,maxWaitMs,includeMediaUrl=false,
       if((d.sample?.length||0)>=sampleLimit) break;
     }
   }
+  if(mediaWaitMs&&d?.found&&noteIdentity((await h.page_info()).url,card.note_id))d=await refreshMedia(h,d,card,mediaWaitMs);
   if(author && !identityVerified)return {status:'blocked',reason:'note_identity_not_verified',note_id:card.note_id};
   if(author && d?.found && !d.ready && (d.heading||d.body)){
     return {status:'partial',reason:'comment_detail_not_loaded',post:normalizeDetail(d,card,new Date().toISOString(),sampleLimit,includeMediaUrl)};
@@ -306,7 +348,7 @@ async function extractDetail(h,card,sampleLimit,maxWaitMs,includeMediaUrl=false,
 /**
  * config: {operation:'collections'|'author'|'post', author_name?:exact followed display name, scan_limit:1..60,
  *          min_comments_exclusive:integer>=0, comment_limit:1..100,
- *          detail_wait_ms:1000..30000, note_id?:ID, note_url?:XHS URL}
+ *          detail_wait_ms:1000..30000, media_wait_ms?:0..15000, note_id?:ID, note_url?:XHS URL}
  * Returns read-only, evidence-labelled metrics. Qualification requires a
  * visible, labelled comment count. Never infer from likes or a loaded sample.
  */
@@ -325,6 +367,11 @@ export default async function research({config:c={},helpers:h,log=()=>{}}) {
   const threshold=c.min_comments_exclusive??1000;
   if(!Number.isInteger(threshold)||threshold<0)throw new TypeError('min_comments_exclusive must be a nonnegative integer');
   if(c.include_media_url!==undefined && typeof c.include_media_url!=='boolean')throw new TypeError('include_media_url must be boolean');
+  const mediaWaitMs=c.media_wait_ms??(operation==='post'&&c.include_media_url===true?6000:0);
+  if(!Number.isInteger(mediaWaitMs)||mediaWaitMs<0||mediaWaitMs>15000)
+    throw new TypeError('media_wait_ms must be an integer from 0 to 15000');
+  if(operation!=='post'&&mediaWaitMs)
+    throw new TypeError('media_wait_ms requires post operation');
   const requestedId=c.note_url?validXhsUrl(c.note_url):c.note_id||null;
   if(requestedId&&!noteIdPattern.test(requestedId))throw new TypeError('invalid note_id');
   if(operation==='post'&&!requestedId)throw new TypeError('post mode requires note_id or note_url');
@@ -346,7 +393,7 @@ export default async function research({config:c={},helpers:h,log=()=>{}}) {
       if(!card)return {...base,ok:false,status:'not_found',reason:'post_not_found_in_loaded_author_cards',selected:null};
       if(!await openFromCollection(h,target.url,card,author))
         return {...base,ok:false,status:'blocked',reason:'author_card_not_available_for_click',selected:null};
-      const result=await extractDetail(h,card,sampleLimit,waitMs,c.include_media_url===true,author);
+      const result=await extractDetail(h,card,sampleLimit,waitMs,c.include_media_url===true,author,mediaWaitMs);
       if(result.post)result.post.qualifies_comment_threshold=result.post.metrics.comments.value!==null&&result.post.metrics.comments.value>threshold;
       return {...base,ok:result.status==='complete',status:result.status,selected:result.post??null,
         ...(result.reason?{reason:result.reason}:{})};
@@ -363,7 +410,7 @@ export default async function research({config:c={},helpers:h,log=()=>{}}) {
   for(const card of cards) {
     const clicked=await openFromCollection(h,profile,card);
     if(!clicked){blockers.push({note_id:card.note_id,reason:'collection_card_not_available_for_click'});continue;}
-    const result=await extractDetail(h,card,sampleLimit,waitMs,c.include_media_url===true);
+    const result=await extractDetail(h,card,sampleLimit,waitMs,c.include_media_url===true,null,mediaWaitMs);
     if(result.status==='complete') {
       const post=result.post;
       const count=post.metrics.comments.value;
