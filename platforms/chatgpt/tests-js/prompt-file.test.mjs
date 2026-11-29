@@ -206,7 +206,13 @@ test('implicit Chat mode expression parses on browsers without mode toggle',asyn
   f.helpers.js=async expression=>{
     if(expression.includes("f=n=>b.find"))return 'unknown';
     if(expression.includes('path=location.pathname')){
-      new Script(expression);
+      const fakeAnchor={tagName:'A',href:'https://chatgpt.com/?noauth_recent_chat_failed=1',
+        textContent:'New chat',getAttribute:()=>null};
+      const fakeDocument={querySelectorAll:selector=>selector==='button'?[]:[fakeAnchor]};
+      const context={document:fakeDocument,location:new URL('https://chatgpt.com/'),URL};
+      assert.equal(new Script(expression).runInNewContext(context),true);
+      fakeAnchor.href='https://example.test/';
+      assert.equal(new Script(expression).runInNewContext(context),false);
       checked=true;return true;
     }
     return original(expression);
