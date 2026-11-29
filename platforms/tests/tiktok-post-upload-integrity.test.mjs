@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import tiktokPost from "../tiktok/actions/_post.mjs";
@@ -15,7 +15,7 @@ function fixture(t, { changeOnUploadPage = false, nativeUploadFailure = false,
   const initialBytes = Buffer.from("synthetic original media, not a real video");
   writeFileSync(video, initialBytes);
   const video_sha256 = createHash("sha256").update(initialBytes).digest("hex");
-  const stats = { nativeUploads: 0, cdpCalls: [], uploadPageVisited: false,
+  const stats = { nativeUploads: 0, uploadCalls: [], uploadPageVisited: false,
     mutated: false, monitorVisited: false };
   let url = "";
   const mutate = () => {
@@ -49,23 +49,18 @@ function fixture(t, { changeOnUploadPage = false, nativeUploadFailure = false,
     },
     wait_for_element: async () => true,
     wait: async () => {},
-    upload_file: async () => {
+    upload_file: async (selector, file, options) => {
       stats.nativeUploads++;
-      if (nativeUploadFailure) throw new Error("synthetic_browser_native_upload_error");
-      // Abort deliberately before a real upload/long processing path.
-      throw new Error("native_mock_not_expected_to_succeed");
-    },
-    cdp: async (method) => {
-      stats.cdpCalls.push(method);
-      if (method === "DOM.performSearch") return { resultCount: 1, searchId: "synthetic" };
-      if (method === "DOM.getSearchResults") {
-        if (changeAfterNativeFailure) mutate();
-        return { nodeIds: [100] };
-      }
-      if (method === "DOM.setFileInputFiles") throw new Error("MOCK_FALLBACK_REACHED");
-      if (method === "DOM.discardSearchResults") return {};
-      throw new Error("unexpected_cdp_method");
+      stats.uploadCalls.push({selector,file,options});
+      assert.equal(file,video);
+      assert.deepEqual(options,{deep:true,sha256:video_sha256});
+      if (changeAfterNativeFailure) mutate();
+      // Model the Runtime's mandatory final hash check at the actual setter.
+      if (createHash("sha256").update(readFileSync(file)).digest("hex")!==options.sha256)
+        throw new Error("upload_media_hash_mismatch");
+      throw new Error(nativeUploadFailure ? "synthetic_browser_native_upload_error" : "native_mock_not_expected_to_succeed");
     }
+
   };
   const config = {
     confirm_publish: true, publication_attempt_id: "mock-attempt-1",
@@ -84,7 +79,7 @@ test("actual TikTok Action refuses a verified empty post list when drafts are no
   assert.equal(stats.monitorVisited, true, "must inspect real post inventory first");
   assert.equal(stats.uploadPageVisited, false, "must not navigate to upload");
   assert.equal(stats.nativeUploads, 0, "must not upload");
-  assert.deepEqual(stats.cdpCalls, [], "must not attempt fallback");
+  assert.deepEqual(stats.uploadCalls, [], "must not attempt fallback");
 });
 
 test("actual TikTok Action rejects changed bytes between initial and pre-upload checks without CDP fallback", async t => {
@@ -97,10 +92,10 @@ test("actual TikTok Action rejects changed bytes between initial and pre-upload 
   assert.equal(stats.uploadPageVisited, true, "mock reached real post upload page");
   assert.equal(stats.mutated, true);
   assert.equal(stats.nativeUploads, 0, "native upload must not run");
-  assert.deepEqual(stats.cdpCalls, [], "CDP fallback must not run");
+  assert.deepEqual(stats.uploadCalls, [], "CDP fallback must not run");
 });
 
-test("actual TikTok Action blocks changed bytes even when native browser upload fails first", async t => {
+test("actual TikTok Action passes expected hash to Runtime before file selection", async t => {
   const { config, helpers, stats } = fixture(t, {
     nativeUploadFailure: true, changeAfterNativeFailure: true
   });
@@ -110,22 +105,20 @@ test("actual TikTok Action blocks changed bytes even when native browser upload 
   );
   assert.equal(stats.nativeUploads, 1);
   assert.equal(stats.mutated, true);
-  assert.equal(stats.cdpCalls.includes("DOM.setFileInputFiles"), false,
-    "changed bytes must never reach fallback file input");
+  assert.equal(stats.uploadCalls.length,1,"no unsafe retry");
 });
 
-test("actual TikTok Action fallback remains limited to browser upload failure with matching bytes", async t => {
+test("actual TikTok Action propagates upload failure without a low-level retry", async t => {
   const { config, helpers, stats } = fixture(t, {
     nativeUploadFailure: true
   });
   await assert.rejects(
     tiktokPost({ config, helpers, log: () => {} }),
-    /MOCK_FALLBACK_REACHED/
+    /synthetic_browser_native_upload_error/
   );
   assert.equal(stats.nativeUploads, 1);
   assert.equal(stats.mutated, false);
-  assert.equal(stats.cdpCalls.includes("DOM.setFileInputFiles"), true,
-    "mock proves fallback is only entered after native upload exception");
+  assert.equal(stats.uploadCalls.length,1,"one semantic upload attempt");
 });
 
 

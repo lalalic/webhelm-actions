@@ -26,29 +26,8 @@ export default async function post(
         visible: true,
       }))
     ) throw new Error("XHS video upload input missing");
-    try {
-      await h.upload_file(
-        ".upload-input,input[type=file][accept*=video],input[type=file]",
-        video,
-      );
-    } catch {
-      const s = await h.cdp("DOM.performSearch", {
-        query: 'input[type="file"]',
-      });
-      if (!s.resultCount) {
-        throw new Error("Cannot find file input for video upload.");
-      }
-      const n = await h.cdp("DOM.getSearchResults", {
-        searchId: s.searchId,
-        fromIndex: 0,
-        toIndex: 1,
-      });
-      await h.cdp("DOM.setFileInputFiles", {
-        files: [video],
-        nodeId: n.nodeIds[0],
-      });
-      await h.cdp("DOM.discardSearchResults", { searchId: s.searchId });
-    }
+    await h.upload_file(".upload-input,input[type=file][accept*=video],input[type=file]",
+      video,{deep:true});
     let ready = false;
     for (let i = 0; i < 180; i++) {
       await sleep(1000);

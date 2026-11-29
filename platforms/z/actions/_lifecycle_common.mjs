@@ -102,7 +102,7 @@ function answerResult(receipt, cfg, answer) {
   return r;
 }
 async function streamResult(h, baseline) {
-  if (typeof h.cdp !== "function") return null;
+  if (typeof h.add_init_script !== "function") return null;
   const state = await h.js(STREAM_STATE);
   if (state.count <= baseline || !state.latest) return null;
   const e = state.latest;
@@ -159,7 +159,7 @@ export async function run(cfg, mode, h) {
       source_thread_id: cfg.source_thread_id,
       user_message_id: null,
     };
-    const marker = typeof h.cdp === "function"
+    const marker = typeof h.add_init_script === "function"
       ? await h.js(
         `(()=>{const o=window.__webhelmZStream;const m=o?.submission;const last=[...document.querySelectorAll('.user-message')].at(-1)?.innerText.trim()||'';return m&&{baseline:m.baseline,valid:last.startsWith(m.message),currentCount:o.entries.length}})()`,
       )
@@ -197,16 +197,14 @@ export async function run(cfg, mode, h) {
       throw new Error("Unsent draft or attachment; leave it untouched");
     }
   }
-  if (typeof h.cdp === "function") {
-    await h.cdp("Page.addScriptToEvaluateOnNewDocument", {
-      source: STREAM_OBSERVER,
-    });
+  if (typeof h.add_init_script === "function") {
+    await h.add_init_script(STREAM_OBSERVER);
   }
   await h.goto_url(targetUrl(expected));
   await h.wait_for_load();
   await h.wait_for_element(COMPOSER, { timeout: 15, visible: true });
   await assertNoBlockingIntro(h);
-  if (typeof h.cdp === "function") await h.js(STREAM_OBSERVER);
+  if (typeof h.add_init_script === "function") await h.js(STREAM_OBSERVER);
   const beforeState = await pageState(h);
   if (beforeState.text.trim() || beforeState.attachmentCount) {
     throw new Error("Unsent draft or attachment; leave it untouched");
@@ -217,10 +215,10 @@ export async function run(cfg, mode, h) {
     (mode === "new-thread" && current)
   ) throw new Error("Z.ai thread mismatch; nothing was submitted");
   const before = await countMessage(h, message),
-    baseline = typeof h.cdp === "function"
+    baseline = typeof h.add_init_script === "function"
       ? (await h.js(STREAM_STATE)).count
       : 0;
-  if (typeof h.cdp === "function") {
+  if (typeof h.add_init_script === "function") {
     await h.js(
       `(()=>{const o=window.__webhelmZStream;if(o)o.submission={baseline:${baseline},message:${
         JSON.stringify(message)
@@ -228,8 +226,8 @@ export async function run(cfg, mode, h) {
     );
   }
   await h.click(COMPOSER);
-  if (typeof h.cdp === "function") {
-    await h.cdp("Input.insertText", { text: message });
+  if (typeof h.type_text === "function") {
+    await h.type_text(message);
   } else await h.fill_input(COMPOSER, message);
   await h.wait_for_element(`${SEND_BUTTON}:not(:disabled)`, {
     timeout: 15,

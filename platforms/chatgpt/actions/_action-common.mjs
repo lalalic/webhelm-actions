@@ -109,7 +109,7 @@ export async function attachAppMention(
       "ChatGPT app mention requires a visible contenteditable composer",
     );
   }
-  await helpers.cdp("Input.insertText", { text: "@" });
+  await helpers.type_text("@");
   const wanted = app.toLowerCase(), end = Date.now() + timeout * 1000;
   let found = false;
   while (Date.now() < end) {
@@ -206,10 +206,7 @@ export async function setModel(helpers,requested='') {
         if(open)await click(picker);
       } catch {
         try {
-          if(typeof helpers.cdp==='function'){
-            await helpers.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
-            await helpers.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
-          }
+          if(typeof helpers.press_key==='function')await helpers.press_key('Escape');
         } catch {}
       }
     }

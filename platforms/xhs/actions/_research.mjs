@@ -27,10 +27,9 @@ function sourceFor(id) { return `${XHS}/explore/${id}`; }
 async function navigateReadOnly(h,url) {
   // In this XHS SPA document.readyState often remains 'interactive' while
   // authenticated content has already rendered. WebHelm goto_url waits for
-  // 'complete' and can timeout spuriously; navigate via the injected CDP
+  // 'complete' and can timeout spuriously; navigate via the semantic navigation
   // browser helper and poll for the expected actual DOM instead.
-  if (typeof h.cdp === 'function') await h.cdp('Page.navigate',{url});
-  else await h.goto_url(url);
+  await h.goto_url(url,{wait:false});
 }
 function validXhsUrl(input) {
   let url;

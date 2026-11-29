@@ -9,7 +9,7 @@ test('structured App mention is inserted before the REAL Send click, with origin
   const events=[];let clicked=false;
   const helpers={
     sleep:async()=>{},
-    cdp:async(method,args)=>{assert.equal(method,'Input.insertText');assert.deepEqual(args,{text:'@'});events.push('typed-at')},
+    type_text:async(text)=>{assert.equal(text,'@');events.push('typed-at')},
     click:async selector=>{assert.equal(selector,'button[aria-label="Send"]');clicked=true;events.push('trusted-send-click')},
     js:async code=>{
       if(code===SEND_ENABLED_JS)return !clicked;
@@ -75,12 +75,11 @@ test('thinking override is opt-in, verifies visible High, and fails open', async
       ready:true,open:opened,slider:opened,value:level,min:0,max:2,
       caption:['Instant','Medium','High'][level],label:['Instant','Medium','High'][level]
     },
-    cdp:async(_,v)=>{
-      if(v.type!=='keyDown')return;
-      keys.push(v.key);
-      if(v.key==='ArrowRight')level=Math.min(2,level+1);
-      if(v.key==='ArrowLeft')level=Math.max(0,level-1);
-      if(v.key==='Escape')opened=false;
+    press_key:async(key)=>{
+      keys.push(key);
+      if(key==='ArrowRight')level=Math.min(2,level+1);
+      if(key==='ArrowLeft')level=Math.max(0,level-1);
+      if(key==='Escape')opened=false;
     }
   };
   assert.deepEqual(await bestEffortThinkingLevel({},''),{status:'not-requested'});

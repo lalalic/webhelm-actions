@@ -36,6 +36,18 @@ Add tests in the new directory; `npm test` in this checkout discovers all `*.tes
 
 Verify `npx --yes webhelm@latest platform list` and `platform profile example-site`, run Actions tests and a real read-only Action through an owned Session. Then publish *reviewed* changes only to `lalalic/webhelm-actions` using `npx --yes webhelm@latest platform publish --message "feat(example-site): add inspector"`. This tests, commits only under `platforms/` and uses regular non-force Git push.
 
+## Browser helpers
+
+Use the semantic helpers injected by Runtime. Raw CDP is no longer an Action
+helper. Use `type_text`, `press_key`, `goto_url`, `upload_file` (including
+multiple files, unambiguous deep input search and optional SHA-256),
+`activate_tab`, `add_init_script`, `list_frames` and `js_in_frame`
+instead of direct protocol commands. Do not bypass Session/Tab Group policy.
+If a general capability is missing, extend the Runtime's semantic API or use
+a reviewed, locally installed user helper for bounded diagnostics. See
+[Browser helper development](https://github.com/lalalic/webhelm/blob/main/docs/browser-helpers.md).
+Normal Actions must not depend on optional local modules being installed.
+
 ## Optional durable queue integration
 
 Actions execute directly by default. To opt in to a durable queue, create `platforms/<slug>/queues/<queue-name>.mjs` (one Policy module per Queue). WebHelm daemon automatically discovers and watches this directory; **do not add a queue key to the manifest** or write a site-specific queue worker in Runtime.

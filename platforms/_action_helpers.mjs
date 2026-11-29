@@ -15,7 +15,6 @@ export function createActionContext(
     "page_info",
     "snapshot",
     "js",
-    "cdp",
     "wait_for_element",
     "click",
     "fill_input",
@@ -25,6 +24,11 @@ export function createActionContext(
     "capture_screenshot",
     "upload_file",
     "type_text",
+    "press_key",
+    "add_init_script",
+    "activate_tab",
+    "list_frames",
+    "js_in_frame",
     "wait",
   ];
   const context = { config, log, console: { log } };

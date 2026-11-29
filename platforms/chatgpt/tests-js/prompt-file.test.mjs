@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {Script} from 'node:vm';
 import {existsSync,readFileSync} from 'node:fs';
 import {run as newThread} from '../actions/_new_thread.mjs';
 import {run as newTurn} from '../actions/_new_turn.mjs';
@@ -13,7 +14,7 @@ function browserFixture(){
     sleep:async()=>{},
     goto_url:async url=>{calls.navigation.push(url)},
     wait_for_load:async()=>{},
-    page_info:async()=>({url:'https://chatgpt.com/c/same-thread'}),
+    page_info:async()=>({url:clicked?'https://chatgpt.com/c/same-thread':(calls.navigation.at(-1)||'https://chatgpt.com/')}),
     upload_file:async (selector,file)=>{
       assert.equal(selector,'input[type="file"]');
       assert.ok(existsSync(file));
@@ -21,10 +22,10 @@ function browserFixture(){
       calls.uploads.push({file,text:readFileSync(file,'utf8')});
     },
     js:async script=>{
+      new Script(script);
       if(script.includes('data-reasoning-slider'))return {ready:true,caption:'Thinking effort\nHigh'};
       if(script===SEND_ENABLED_JS)return !clicked;
       if(script===CLICK_SEND_JS){clicked=true;calls.clicks++;return true;}
-      if(script.includes('const b=[...document.querySelectorAll(\'button\')],f=n'))return 'chat';
       if(script.includes('could not load this chatgpt conversation'))return null;
       if(script.includes('input[name="upload-media"]'))return 'input[type="file"]';
       if(script.includes('button[aria-label^="Remove "]'))return {names:['prompt.md'],pending:false};
@@ -167,33 +168,98 @@ test('both Actions skip failed model selection and still click Send exactly once
   }
 });
 
-test('new-thread falls back to correlated network ID after real URL wait contract expires, without resending',async(t)=>{
-  const f=browserFixture(),id='6b076bbd-2030-83e9-a212-ed07f30ec6b0',prompt='network test',steps=[];
-  let now=1000,sent=false;
-  t.mock.method(Date,'now',()=>now);
-  const js=f.helpers.js;
-  f.helpers.js=async script=>{
-    if(script.includes('const selectors=')&&script.includes('data-webhelm-prefilled-send'))return 'button[aria-label="Send"]';
-    return js(script);
+for (const pending of [true, false]) {
+  test(`new-thread URL timeout ${pending ? 'returns pending receipt' : 'fails'} without screenshot, network observer, refresh or resend`, async t => {
+    const f=browserFixture();
+    let now=1000, sent=false;
+    t.mock.method(Date,'now',()=>now);
+    const before={thread_id:'11111111-1111-4111-8111-111111111111',has_dot:false};
+    const after={thread_id:'22222222-2222-4222-8222-222222222222',has_dot:true};
+    const js=f.helpers.js;
+    let sidebarReads=0, observation;
+    f.helpers.js=async script=>{
+      if(script.includes('data-sidebar-chatgpt-conversation-key')){
+        sidebarReads++;
+        return sent?after:before;
+      }
+      if(script.includes('const selectors=')&&script.includes('data-webhelm-prefilled-send'))return 'button[aria-label="Send"]';
+      return js(script);
+    };
+    f.helpers.page_info=async()=>{
+      if(sent)now+=60001;
+      return {url:'https://chatgpt.com/'};
+    };
+    f.helpers.cdp=async()=>assert.fail('unexpected CDP call');
+    f.helpers.observe_network=async()=>assert.fail('unexpected network observer');
+    f.helpers.capture_screenshot=async()=>assert.fail('unexpected screenshot');
+    const goto=f.helpers.goto_url;
+    f.helpers.goto_url=async url=>{assert.equal(sent,false,'unexpected navigation after Send');return goto(url)};
+    f.helpers.click=async()=>{sent=true;f.calls.clicks++;return true};
+    const log=(message,data)=>{if(message==='new-thread sidebar observation')observation=data};
+    const run=()=>newThread({helpers:f.helpers,config:{message:'timeout test',thinking_level:'',recover_thread_receipt:pending},log});
+    if(pending){
+      const r=await run();
+      assert.equal(r.thread_id,null);
+      assert.equal(r.thread_url,null);
+      assert.equal(r.verified_by,'send-clicked');
+      assert.equal(r.receipt_pending,true);
+      assert.equal(Object.hasOwn(r,'timeout_screenshot'),false);
+      assert.deepEqual(r.sidebar_candidate,after);
+    }else await assert.rejects(run,/did not assign a durable thread id/);
+    assert.equal(f.calls.clicks,1);
+    assert.equal(f.calls.navigation.length,1);
+    assert.equal(sidebarReads,2);
+    assert.deepEqual(observation,{before:before.thread_id,after:after.thread_id,candidate:after.thread_id,has_dot:true});
+  });
+}
+
+test('new-thread needs no Chat/Work or New chat controls and navigates once',async()=>{
+  const f=browserFixture(),original=f.helpers.js;
+  f.helpers.js=async expression=>{
+    assert.doesNotMatch(expression,/f=n=>b.find|New chat|Cannot select Chat mode/);
+    return original(expression);
   };
-  f.helpers.page_info=async()=>{
-    if(sent)now+=60001;
-    return {url:'https://chatgpt.com/'};
-  };
-  f.helpers.observe_network=async options=>{
-    assert.deepEqual(options,{url:'https://chatgpt.com/backend-api/f/conversation',method:'POST'});
-    steps.push('observe');
-    return {arm(){steps.push('arm')},snapshot(){return {requests:[{
-      status:200,mime:'text/event-stream',
-      post_data:JSON.stringify({action:'next',messages:[{author:{role:'user'},content:{parts:[prompt]}}]}),
-      body:'data: '+JSON.stringify({conversation_id:id})+'\n\n'
-    }]}},close(){steps.push('close')}};
-  };
-  f.helpers.click=async selector=>{assert.equal(selector,'button[aria-label="Send"]');steps.push('send');sent=true;f.calls.clicks++;return true};
-  const r=await newThread({helpers:f.helpers,config:{message:prompt,thinking_level:''}});
-  assert.equal(r.thread_id,id);
-  assert.equal(r.thread_id_source,'network');
+  const r=await newThread({helpers:f.helpers,config:{message:'test URL prefill',thinking_level:''}});
   assert.equal(r.verified_by,'send-clicked');
+  assert.equal(r.thread_id,'same-thread');
+  assert.equal(f.calls.navigation.length,1);
   assert.equal(f.calls.clicks,1);
-  assert.deepEqual(steps,['observe','arm','send','close']);
+});
+
+test('new-thread refuses a wrong landing route before Send',async()=>{
+  for(const destination of ['https://example.test/','https://chatgpt.com/c/existing-thread','https://chatgpt.com/g/other/project']){
+    const f=browserFixture();
+    f.helpers.page_info=async()=>({url:destination});
+    await assert.rejects(newThread({helpers:f.helpers,config:{message:'never send'}}),/destination mismatch/);
+    assert.equal(f.calls.clicks,0);
+  }
+});
+
+test('project new-thread preserves project scope before and after Send',async()=>{
+  const f=browserFixture();
+  f.helpers.page_info=async()=>({url:f.calls.clicks?'https://chatgpt.com/g/g-p-abc-title/c/same-thread':'https://chatgpt.com/g/g-p-abc-title/project'});
+  const result=await newThread({helpers:f.helpers,config:{project_id:'g-p-abc',message:'project test',thinking_level:''}});
+  assert.equal(result.thread_id,'same-thread');
+  assert.equal(f.calls.navigation.length,1);
+  assert.equal(f.calls.clicks,1);
+  const other=browserFixture();
+  other.helpers.page_info=async()=>({url:'https://chatgpt.com/g/g-p-abcd/project'});
+  await assert.rejects(newThread({helpers:other.helpers,config:{project_id:'g-p-abc',message:'never send'}}),/destination mismatch/);
+  assert.equal(other.calls.clicks,0);
+});
+
+test('temporary new-thread retains its explicit temporary-mode verification',async()=>{
+  const f=browserFixture(),original=f.helpers.js;
+  f.helpers.js=async expression=>{
+    if(expression.includes("location.search.includes('temporary-chat=true')"))return true;
+    return original(expression);
+  };
+  const r=await newThread({helpers:f.helpers,config:{message:'temporary test',temporary:true,thinking_level:''}});
+  assert.equal(r.temporary,true);
+  assert.equal(r.thread_id,null);
+  assert.equal(f.calls.navigation.length,1);
+  assert.equal(f.calls.clicks,1);
+  const wrong=browserFixture();
+  await assert.rejects(newThread({helpers:wrong.helpers,config:{message:'never send',temporary:true,thinking_level:''}}),/Temporary Chat mode was not activated/);
+  assert.equal(wrong.calls.clicks,0);
 });
