@@ -3,6 +3,8 @@ import io
 from pathlib import Path
 import tempfile
 import unittest
+import subprocess
+import shutil
 from unittest.mock import patch
 from email.message import Message
 
@@ -56,6 +58,81 @@ class DirectMediaTest(unittest.TestCase):
     def test_reject_redirect(self):
         with self.assertRaises(media.ResearchError):
             media.RejectRedirect().redirect_request(None, None, 302, "", {}, "https://example.com/")
+
+
+@unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"),
+                     "FFmpeg tools not installed")
+class LocalMediaProbeIntegrationTest(unittest.TestCase):
+    """Self-generated offline media; no XHS site, network, or protected assets."""
+
+    def test_probe_original_synthetic_mp4_and_audio_track(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            source = root / "original.mp4"
+            wave = root / "audio.wav"
+            subprocess.run([
+                "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+                "-f", "lavfi", "-i", "color=c=red:s=160x90:r=5:d=2",
+                "-f", "lavfi", "-i", "sine=frequency=440:duration=2",
+                "-map", "0:v:0", "-map", "1:a:0", "-c:v", "mpeg4",
+                "-c:a", "aac", "-shortest", str(source)
+            ], check=True, capture_output=True, timeout=30)
+            duration, streams = media.probe(source)
+            self.assertGreater(duration, 1.0)
+            self.assertLess(duration, 3.0)
+            self.assertEqual(streams, {"audio", "video"})
+            media.run([
+                "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
+                "-i", str(source), "-map", "0:a:0", "-vn", "-ac", "1",
+                "-ar", "16000", "-c:a", "pcm_s16le", str(wave)
+            ], "local_audio_extract", 30)
+            audio_duration, audio_streams = media.probe(wave)
+            self.assertEqual(audio_streams, {"audio"})
+            self.assertAlmostEqual(audio_duration, duration, delta=0.3)
+
+    def test_rejects_silent_video_as_transcription_input(self):
+        with tempfile.TemporaryDirectory() as d:
+            source = Path(d) / "silent.mp4"
+            subprocess.run([
+                "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+                "-f", "lavfi", "-i", "color=c=blue:s=160x90:r=5:d=1",
+                "-c:v", "mpeg4", str(source)
+            ], check=True, capture_output=True, timeout=30)
+            duration, streams = media.probe(source, required="video")
+            self.assertGreater(duration, 0)
+            self.assertEqual(streams, {"video"})
+            with self.assertRaisesRegex(media.ResearchError,
+                                        "required stream or duration unavailable"):
+                media.probe(source, required="audio")
+
+    def test_merge_separate_offline_video_and_audio_tracks(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            video, audio, merged = (root / filename for filename in
+                                    ("video.mp4", "audio.m4a", "merged.mp4"))
+            subprocess.run([
+                "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+                "-f", "lavfi", "-i", "color=c=green:s=160x90:r=5:d=2",
+                "-c:v", "mpeg4", str(video)
+            ], check=True, capture_output=True, timeout=30)
+            subprocess.run([
+                "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+                "-f", "lavfi", "-i", "sine=frequency=600:duration=2",
+                "-c:a", "aac", str(audio)
+            ], check=True, capture_output=True, timeout=30)
+            vd, vs = media.probe(video, required="video")
+            ad, astreams = media.probe(audio, required="audio")
+            self.assertEqual(vs, {"video"})
+            self.assertEqual(astreams, {"audio"})
+            self.assertAlmostEqual(vd, ad, delta=0.1)
+            media.run([
+                "ffmpeg", "-nostdin", "-v", "error", "-i", str(video),
+                "-i", str(audio), "-map", "0:v:0", "-map", "1:a:0",
+                "-c", "copy", str(merged)
+            ], "merge", 30)
+            md, ms = media.probe(merged, required="audio")
+            self.assertGreater(md, 1)
+            self.assertEqual(ms, {"video", "audio"})
 
 
 if __name__ == "__main__":

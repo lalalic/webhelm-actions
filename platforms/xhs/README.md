@@ -74,5 +74,32 @@ The script extracts mono 16 kHz PCM audio and produces a timestamped
 outside source Git. No raw source media or private URLs are committed.
 The browser must first expose an authorized downloadable source; if only
 an unready blob player is present, source acquisition remains blocked.
+### Network Monitor research boundary
+
+WebHelm 1.0.56 allows a reviewed local `network_monitor` user helper to read
+**sanitized, bounded metadata** from the Session's selected tab. This is
+useful to differentiate observed `Media` resource types, media-like MIME types,
+HTTP `200`/`206` statuses, and possible separate audio/video responses. It
+cannot expose full source URLs, request/response headers, media payloads,
+segment bodies or download permissions; browser network events are not
+transferable file artifacts. A `200` response alone is not proof of a full
+file. A `206` response is partial. Even a `video/mp4` MIME may come from a
+non-player request (our local synthetic `<img>` fixture proved that), so only
+report a **media candidate**, not a verified playing video.
+
+A `blob:` media URL may be a Media Source Extensions playback handle. Do not
+attempt to use it as an HTTP download URL or infer one complete media file.
+The Action's `media.source_kind`, `ready_state`, `network_state` and
+`document_visibility` are player metadata, separate from media transport
+observations. Neither type of evidence establishes that an original XHS post
+can be downloaded. For source acquisition, use the platform's authorized save
+flow, or a legitimate media file supplied independently; otherwise mark
+`source_unavailable` and continue with metadata-only research.
+
+Offline verification in the isolated XHS research branch includes Python
+unit tests for direct-file validation and real FFmpeg tests using **generated**
+MP4, silent video and separated audio/video tracks. These establish the
+processing path but not an XHS site download, and they do not run STT.
+
 Use a higher-quality model for actual research when needed, and inspect
 source frames separately before drawing editing conclusions.
