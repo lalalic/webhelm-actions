@@ -163,8 +163,8 @@ export async function run(cfg, mode, h) {
   } else {
     assertIdle(before);
     await h.click(EDITOR);
-    if (typeof h.cdp === "function") {
-      await h.cdp("Input.insertText", { text: message });
+    if (typeof h.type_text === "function") {
+      await h.type_text(message);
     } else {
       await h.fill_input(EDITOR, message);
     }

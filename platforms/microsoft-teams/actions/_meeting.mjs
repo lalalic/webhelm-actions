@@ -76,45 +76,29 @@ export default async function meeting(
   ) return fail("Calendar button was not clickable");
   const cal = await until(
     async () => {
-      const xs = (await h.cdp("Target.getTargets")).targetInfos || [];
-      return xs.find((t) =>
-        t.type === "iframe" &&
-        t.url.includes("outlook.office.com/hosted/calendar") &&
-        t.parentId === target
-      )?.targetId;
+      const frames=await h.list_frames();
+      return frames.find(f=>f.url.includes("outlook.office.com/hosted/calendar"))?.id;
     },
     30,
     "Teams Calendar iframe did not become ready",
   );
   await until(
     () =>
-      h.js(
-        `!![...document.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')==='Start an instant Teams meeting.')`,
-        { target_id: cal },
-      ),
+      h.js_in_frame(cal,`!![...document.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')==='Start an instant Teams meeting.')`),
     30,
     "Meet now button did not appear",
   );
   if (
-    !(await h.js(
-      `(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')==='Start an instant Teams meeting.');if(!b)return false;b.click();return true})()`,
-      { target_id: cal },
-    ))
+    !(await h.js_in_frame(cal,`(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')==='Start an instant Teams meeting.');if(!b)return false;b.click();return true})()`))
   ) return fail("Meet now button was not clickable");
   try {
     await until(
       () =>
-        h.js(
-          `!![...document.querySelectorAll('button')].find(b=>(b.innerText||'').includes('Start meeting'))`,
-          { target_id: cal },
-        ),
+        h.js_in_frame(cal,`!![...document.querySelectorAll('button')].find(b=>(b.innerText||'').includes('Start meeting'))`),
       8,
       "Start meeting dialog did not appear",
     );
-    await h.js(
-      `(()=>{const b=[...document.querySelectorAll('button')].find(b=>(b.innerText||'').includes('Start meeting'));if(b)b.click()})()`,
-      { target_id: cal },
-    );
+    await h.js_in_frame(cal,`(()=>{const b=[...document.querySelectorAll('button')].find(b=>(b.innerText||'').includes('Start meeting'));if(b)b.click()})()`);
   } catch {}
   const prejoin = await until(
     () => h.js("!!document.querySelector('#prejoin-join-button')"),

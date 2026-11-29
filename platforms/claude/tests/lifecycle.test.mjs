@@ -46,7 +46,7 @@ function mockBrowser(initialUrl = "about:blank") {
         if (url === "https://claude.ai/new") url = threadUrl(ID);
       }
     },
-    async cdp(command, args) { assert.equal(command, "Input.insertText"); draft = args.text; },
+    async type_text(text) { draft = text; },
     async wait() {}
   };
   return { h, setUsers(value) { users = value; }, setReplies(value) { replies = value; } };

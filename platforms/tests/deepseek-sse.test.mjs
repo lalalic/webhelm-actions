@@ -32,10 +32,10 @@ test('SSE observer is passive and hookable before navigation',()=>{
 test('completed SSE receipt is returned with no DOM user or assistant nodes',async()=>{
   const URL='https://chat.deepseek.com';
   const THREAD='12345678-1234-4123-8123-123456789abc';
-  let clicks=0, cdpCalls=[],installed=false;
+  let clicks=0, initScripts=[],installed=false;
   const h={
     async page_info(){return {url: clicks?URL+'/a/chat/s/'+THREAD:URL}},
-    async cdp(method,args){cdpCalls.push([method,args])},
+    async add_init_script(source){initScripts.push(source)},
     async js(source){
       if(source===STREAM_OBSERVER){installed=true;return null;}
       if(source===STREAM_STATE)return {count:clicks?1:0,
@@ -59,7 +59,7 @@ test('completed SSE receipt is returned with no DOM user or assistant nodes',asy
   assert.equal(result.submission_verified,true);
   assert.match(result.verified_by,/SSE/);
   assert.equal(clicks,1);
-  assert.equal(cdpCalls[0][0],'Page.addScriptToEvaluateOnNewDocument');
+  assert.deepEqual(initScripts,[STREAM_OBSERVER]);
   assert.equal(installed,true);
 });
 test('missing FINISHED produces incomplete, not a false completed reply',async()=>{

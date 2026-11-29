@@ -16,15 +16,12 @@ export default async function references({helpers:h, config={}}) {
   // Hyper3D's FileReader/image preprocessing then stalls indefinitely while
   // input.files has the right names, causing a false upload failure. Activate
   // only this caller-owned browser tab before dispatching image input.
-  if (typeof h.cdp === 'function') {
-    const visibility= parseDOM(await h.js('document.visibilityState'));
-    if (visibility === 'hidden') {
-      await h.cdp('Page.bringToFront',{});
-      await h.cdp('Page.setWebLifecycleState',{state:'active'});
-      await h.cdp('Emulation.setFocusEmulationEnabled',{enabled:true});
-      const after= parseDOM(await h.js('document.visibilityState'));
-      if (after !== 'visible')
-        return {status:'blocked',reason:'browser_tab_not_visible_for_image_upload',submitted:false,billed:false};
+  if (typeof h.activate_tab === 'function') {
+    const visibility=parseDOM(await h.js('document.visibilityState'));
+    if(visibility==='hidden'){
+      await h.activate_tab();
+      const after=parseDOM(await h.js('document.visibilityState'));
+      if(after!=='visible')return {status:'blocked',reason:'browser_tab_not_visible_for_image_upload',submitted:false,billed:false};
     }
   }
   const resolved = files.map(f=>path.resolve(f));
@@ -39,16 +36,7 @@ export default async function references({helpers:h, config={}}) {
   // its change event; React processes images asynchronously (up to ~30 s).
   // Never manually re-fire onChange as this can duplicate thumbnail cards.
   const selector = 'div.rodin-homepage-upload-wrapper input[type=file][multiple]';
-  if (typeof h.cdp === 'function') {
-    const root=await h.cdp('DOM.getDocument',{depth:-1});
-    const {nodeId}=await h.cdp('DOM.querySelector',{nodeId:root.root.nodeId,selector});
-    if(!nodeId) throw Error('Creator multiview file input missing');
-    await h.cdp('DOM.setFileInputFiles',{nodeId,files:resolved});
-  } else if(resolved.length===1) {
-    await h.upload_file(selector,resolved[0]);
-  } else {
-    return {status:'blocked',reason:'multi_file_selection_unavailable'};
-  }
+  await h.upload_file(selector,resolved.length===1?resolved[0]:resolved);
   let after;
   for(let i=0;i<35;i++) {
     after=parseDOM(await h.js(`(() => ({

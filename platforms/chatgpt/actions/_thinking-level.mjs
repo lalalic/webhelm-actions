@@ -22,9 +22,7 @@ function matches(value, want) {
   return v===want || v===('5.6'+want);
 }
 async function key(helpers, name) {
-  const code={ArrowLeft:37,ArrowRight:39,Escape:27}[name];
-  await helpers.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:name,code:name,windowsVirtualKeyCode:code});
-  await helpers.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:name,code:name,windowsVirtualKeyCode:code});
+  await helpers.press_key(name);
 }
 export async function bestEffortThinkingLevel(helpers,requested='') {
   if(!requested)return {status:'not-requested'};

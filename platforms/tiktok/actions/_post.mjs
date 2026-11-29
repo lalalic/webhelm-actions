@@ -41,25 +41,7 @@ export default async function post(
   // Media integrity failure is never an upload transport error. Keep this
   // outside the upload fallback catch so a changed file cannot reach CDP.
   assertUploadMediaHash(c);
-  try {
-    await h.upload_file("input[type=file]", c.video);
-  } catch {
-    const s = await h.cdp("DOM.performSearch", { query: 'input[type="file"]' });
-    if (!s.resultCount) throw new Error("Cannot find file input.");
-    const n = await h.cdp("DOM.getSearchResults", {
-      searchId: s.searchId,
-      fromIndex: 0,
-      toIndex: 1,
-    });
-    // The native upload may have failed after the file changed. Recheck
-    // before CDP fallback; failures must escape rather than retry blindly.
-    assertUploadMediaHash(c);
-    await h.cdp("DOM.setFileInputFiles", {
-      files: [c.video],
-      nodeId: n.nodeIds[0],
-    });
-    await h.cdp("DOM.discardSearchResults", { searchId: s.searchId });
-  }
+  await h.upload_file("input[type=file]", c.video, {deep:true,sha256:c.video_sha256});
   next("Waiting for video upload + processing...");
   let done = false;
   for (let i = 0; i < 120; i++) {

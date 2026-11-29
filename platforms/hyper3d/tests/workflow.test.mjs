@@ -99,17 +99,14 @@ test('multiview upload atomically selects four local photos and validates all th
   try {
     const v=await references({config:{files:photos},helpers:{
       page_info:async()=>({url:'https://hyper3d.ai/workspace/rodin'}),
-      cdp:async(method,params)=>{
-        calls.push({method,params});
-        if(method==='DOM.getDocument')return {root:{nodeId:1}};
-        if(method==='DOM.querySelector')return {nodeId:22};
-        return {};
-      },
+      activate_tab:async()=>calls.push({method:'activate_tab'}),
+      upload_file:async(selector,files)=>calls.push({method:'upload_file',selector,files}),
       js:async()=>{read++;return read===1?'hidden':read===2?'visible':read===3?0:{count:4,fileInputCount:4,hasManualGenerate:true};},
     }});
     assert.equal(v.status,'reference_ready');assert.equal(v.count,4);
-    const sent=calls.find(c=>c.method==='DOM.setFileInputFiles');
-    assert.deepEqual(sent.params.files,photos);
+    assert.equal(calls[0].method,'activate_tab');
+    const sent=calls.find(c=>c.method==='upload_file');
+    assert.deepEqual(sent.files,photos);
     assert.equal(v.direction_labels_verified,false);
   } finally {fs.rmSync(temp,{recursive:true,force:true})}
 });

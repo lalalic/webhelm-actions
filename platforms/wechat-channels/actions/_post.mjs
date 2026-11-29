@@ -30,20 +30,7 @@ export default async function post(
   if (!(await h.js(`!!${sb}.querySelector('.upload')`))) {
     throw new Error("Upload area not found.");
   }
-  const sr = await h.cdp("DOM.performSearch", {
-    query: 'input[type="file"][accept*="video"]',
-  });
-  if (!sr.resultCount) throw new Error("Cannot find video file input.");
-  const ns = await h.cdp("DOM.getSearchResults", {
-    searchId: sr.searchId,
-    fromIndex: 0,
-    toIndex: 1,
-  });
-  await h.cdp("DOM.setFileInputFiles", {
-    files: [c.video],
-    nodeId: ns.nodeIds[0],
-  });
-  await h.cdp("DOM.discardSearchResults", { searchId: sr.searchId });
+  await h.upload_file('input[type="file"][accept*="video"]',c.video,{deep:true});
   let completed = false;
   for (let i = 0; i < 120; i++) {
     await sleep(5000);

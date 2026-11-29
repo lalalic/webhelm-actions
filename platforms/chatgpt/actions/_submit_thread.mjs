@@ -58,7 +58,7 @@ export async function run({ helpers, config = {} }) {
       );
     }
     const target = h.target_id || h.targetId;
-      await h.cdp("Input.insertText", { text: "@" });
+      await h.type_text("@");
     let chosen = false;
     for (let i = 0; i < 120; i++) {
       chosen = await js(

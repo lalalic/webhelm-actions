@@ -120,8 +120,8 @@ export function parseSiteStream(body) {
 }
 
 export async function installResponseObserver(h) {
-  if(typeof h.cdp==='function')
-    await h.cdp('Page.addScriptToEvaluateOnNewDocument',{source:STREAM_OBSERVER});
+  if(typeof h.add_init_script==='function')
+    await h.add_init_script(STREAM_OBSERVER);
   await h.js(STREAM_OBSERVER);
 }
 export async function readResponseStream(h,before=0){
