@@ -95,7 +95,7 @@ export async function run({ helpers, config = {}, log = () => {} }) {
     // This is MODE verification, never submission readiness: the prompt URL,
     // enabled Send and Stop checks remain owned by prefilledSubmit below.
     const implicitChatMode = !temporary && await js(
-      `(() => {const b=[...document.querySelectorAll('button')],m=b.filter(x=>['Chat','Work'].includes((x.textContent||'').trim())&&x.hasAttribute('aria-pressed')),work=m.find(x=>(x.textContent||'').trim()==='Work'),path=location.pathname;return location.hostname==='chatgpt.com'&&m.length===0&&(!work||work.getAttribute('aria-pressed')!=='true')&&(path==='/'||/^\/g\/g-p-[A-Za-z0-9_-]+\/?$/.test(path))&&b.some(x=>(x.textContent||'').trim()==='New chat'||x.getAttribute('aria-label')==='New chat');})()`,
+      String.raw`(() => {const b=[...document.querySelectorAll('button')],m=b.filter(x=>['Chat','Work'].includes((x.textContent||'').trim())&&x.hasAttribute('aria-pressed')),work=m.find(x=>(x.textContent||'').trim()==='Work'),path=location.pathname;return location.hostname==='chatgpt.com'&&m.length===0&&(!work||work.getAttribute('aria-pressed')!=='true')&&(path==='/'||/^\/g\/g-p-[A-Za-z0-9_-]+\/?$/.test(path))&&b.some(x=>(x.textContent||'').trim()==='New chat'||x.getAttribute('aria-label')==='New chat');})()`,
     );
     if (!tempMode && !implicitChatMode) {
       throw new Error("new-thread Chat mode could not be verified");

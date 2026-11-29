@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {Script} from 'node:vm';
 import {existsSync,readFileSync} from 'node:fs';
 import {run as newThread} from '../actions/_new_thread.mjs';
 import {run as newTurn} from '../actions/_new_turn.mjs';
@@ -21,6 +22,7 @@ function browserFixture(){
       calls.uploads.push({file,text:readFileSync(file,'utf8')});
     },
     js:async script=>{
+      new Script(script);
       if(script.includes('data-reasoning-slider'))return {ready:true,caption:'Thinking effort\nHigh'};
       if(script===SEND_ENABLED_JS)return !clicked;
       if(script===CLICK_SEND_JS){clicked=true;calls.clicks++;return true;}
@@ -196,4 +198,20 @@ test('new-thread falls back to correlated network ID after real URL wait contrac
   assert.equal(r.verified_by,'send-clicked');
   assert.equal(f.calls.clicks,1);
   assert.deepEqual(steps,['observe','arm','send','close']);
+});
+
+test('implicit Chat mode expression parses on browsers without mode toggle',async()=>{
+  const f=browserFixture(), original=f.helpers.js;
+  let checked=false;
+  f.helpers.js=async expression=>{
+    if(expression.includes("f=n=>b.find"))return 'unknown';
+    if(expression.includes('path=location.pathname')){
+      new Script(expression);
+      checked=true;return true;
+    }
+    return original(expression);
+  };
+  const r=await newThread({helpers:f.helpers,config:{message:'test implicit chat mode'}});
+  assert.equal(checked,true);
+  assert.equal(r.verified_by,'send-clicked');
 });
