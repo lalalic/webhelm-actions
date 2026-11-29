@@ -4,8 +4,7 @@
 // 2. Observe location and enabled Send button status. ChatGPT can keep
 //    ?prompt= until Send is clicked; do not require its removal before clicking.
 // 3. Click the enabled Send button AT MOST ONCE and mark submitted.
-//    Extract the durable thread ID from the resulting URL or a correlated
-//    creation-response stream when the URL is unavailable.
+//    Extract the durable thread ID from the resulting URL within 60 seconds.
 // 4. Never resend after clicking. Do not replace these checks
 //    with composer DOM visibility, contenteditable selection, or text matching.
 // 5. A structured @App mention (which edits the composer) is an explicit
@@ -56,19 +55,6 @@ export async function run({ helpers, config = {}, log = () => {} }) {
   }
   const delivered = deliveryMessage(message,enforcement_context);
   const url = targetUrl({ project_id, temporary, prompt: delivered });
-  // A plain new thread can recover a verified creation ID without relying on
-  // client navigation. Project membership and structured App mentions retain
-  // the existing URL verification; temporary chats have no durable ID.
-  let observer=null;
-  if (!temporary && !project_id && !app && typeof helpers.observe_network === "function" &&
-      typeof helpers.click === "function") {
-    try {
-      observer=await helpers.observe_network({url:"https://chatgpt.com/backend-api/f/conversation",method:"POST"});
-    } catch {
-      log("new-thread network observer unavailable; using URL receipt");
-    }
-  }
-  const {networkThreadReceipt}=await currentHelper("./_network-thread-receipt.mjs");
   // New-thread and new-turn use the same URL-prefilled Send contract.
   // Do not inspect or click Chat/Work or New chat controls. Verify the
   // destination instead; an existing conversation or foreign origin must
@@ -94,13 +80,12 @@ export async function run({ helpers, config = {}, log = () => {} }) {
   await requireNoDeliveryError(helpers);
   const model = await setModel(helpers, model_choice);
   const thinking = await setThinkingLevel(helpers, thinking_level);
-  const submitHelpers=observer?{...helpers,async click(selector){
-    observer.arm();
-    return helpers.click(selector);
-  }}:helpers;
-  const receipt = await withPromptFile(helpers, message, prompt =>
-    app ? prefilledSubmitWithApp(submitHelpers, prompt, app) : prefilledSubmit(submitHelpers, prompt),
-    enforcement_context);
+  const {getLatestChatFromSidebar, newSidebarCandidate} = await currentHelper("./_sidebar-chat.mjs");
+  let sidebar_before = null;
+  const receipt = await withPromptFile(helpers, message, async prompt => {
+    if (!temporary && !project_id) sidebar_before = await getLatestChatFromSidebar(helpers);
+    return app ? prefilledSubmitWithApp(helpers, prompt, app) : prefilledSubmit(helpers, prompt);
+  }, enforcement_context);
   if (temporary) {
     return {
       status: "submitted",
@@ -118,39 +103,39 @@ export async function run({ helpers, config = {}, log = () => {} }) {
   }
   const end = Date.now() + 60000;
   let thread_id = null, thread_url = null;
-  while (Date.now() < end) {
-    const current = (await page_info()).url.split("?")[0],
-      path = new URL(current).pathname.replace(/\/$/, "");
-    if (path.includes("/c/") && !current.includes("local-chatgpt")) {
-      thread_id = path.split("/").pop();
-      thread_url = current;
-      if (thread_id) break;
+  do {
+    const current = new URL((await page_info()).url);
+    const parts = current.pathname.split('/').filter(Boolean);
+    const threadRoute = (parts.length === 2 && parts[0] === 'c') ||
+      (parts.length === 4 && parts[0] === 'g' && parts[2] === 'c');
+    if (current.origin === 'https://chatgpt.com' && threadRoute &&
+        !parts.at(-1).includes('local-chatgpt')) {
+      thread_id = parts.at(-1);
+      thread_url = current.origin + current.pathname.replace(/\/$/, '');
+      break;
     }
+    if (Date.now() >= end) break;
     await sleep(200);
-  }
-  let thread_id_source=thread_id?"url":null;
-  if(!thread_id&&observer){
-    const recovered=networkThreadReceipt(observer.snapshot(),delivered);
-    if(recovered){
-      ({thread_id,thread_url}=recovered);
-      thread_id_source="network";
-    }
-  }
-  if(observer){
-    const observed=networkThreadReceipt(observer.snapshot(),delivered);
-    // Record only verified identity and source, not request/response data.
-    log("new-thread network receipt",{thread_id:observed?.thread_id||null,source:thread_id_source});
-    observer.close();
-    if(thread_id&&observed&&observed.thread_id!==thread_id)throw new Error("ChatGPT URL and creation response Thread IDs disagree");
-  }
+  } while (true);
+  const thread_id_source = thread_id ? "url" : null;
   if (!thread_id) {
-    // A caller-owned session can recover the URL read-only, without a second Send.
+    // The latest Recents row can change because of another concurrent chat.
+    // Diagnostics only: do not treat it as a receipt, navigate, or resend.
+    const sidebar_after = !project_id ? await getLatestChatFromSidebar(helpers) : null;
+    const sidebar_candidate = newSidebarCandidate(sidebar_before, sidebar_after);
+    log("new-thread sidebar observation", {
+      before: sidebar_before?.thread_id || null,
+      after: sidebar_after?.thread_id || null,
+      candidate: sidebar_candidate?.thread_id || null,
+      has_dot: sidebar_after?.has_dot ?? null,
+    });
     if (config.recover_thread_receipt === true) return {
       status: "submitted", mode: "new-thread", temporary: false, project_id,
       thread_id: null, thread_url: null, verified_by: receipt.verified_by,
-      receipt_pending: true, model, thinking,
+      receipt_pending: true, sidebar_before, sidebar_after, sidebar_candidate,
+      model, thinking,
     };
-    throw new Error('ChatGPT did not assign a durable thread id after Send click');
+    throw new Error("ChatGPT did not assign a durable thread id after Send click");
   }
   // Canonical Project URLs may append -<slug>, but a different Project
   // whose ID merely starts with the expected ID is never acceptable.
