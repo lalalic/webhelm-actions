@@ -5,6 +5,7 @@ import tempfile
 import unittest
 import subprocess
 import shutil
+import json
 from unittest.mock import patch
 from email.message import Message
 
@@ -89,6 +90,27 @@ class LocalMediaProbeIntegrationTest(unittest.TestCase):
             audio_duration, audio_streams = media.probe(wave)
             self.assertEqual(audio_streams, {"audio"})
             self.assertAlmostEqual(audio_duration, duration, delta=0.3)
+
+    def test_download_only_local_file_skips_stt_and_returns_verified_receipt(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            source = root / "synthetic.mp4"
+            output = root / "output"
+            subprocess.run([
+                "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+                "-f", "lavfi", "-i", "color=c=blue:s=160x90:r=5:d=1",
+                "-c:v", "mpeg4", str(source)
+            ], check=True, capture_output=True, timeout=30)
+            r = subprocess.run([
+                "python3", str(Path(__file__).resolve().parents[1] / "scripts/research-media.py"),
+                "--input", str(source), "--download-only", "--output-dir", str(output)
+            ], capture_output=True, text=True, timeout=30)
+            self.assertEqual(r.returncode,0,r.stderr)
+            receipt=json.loads((output / "receipt.json").read_text())
+            self.assertEqual(receipt["transcription"],"not_requested")
+            self.assertTrue(receipt["video_stream"])
+            self.assertFalse(receipt["audio_stream"])
+            self.assertFalse((output / "audio.json").exists())
 
     def test_rejects_silent_video_as_transcription_input(self):
         with tempfile.TemporaryDirectory() as d:

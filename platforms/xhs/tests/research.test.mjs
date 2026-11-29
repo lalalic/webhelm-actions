@@ -205,3 +205,57 @@ test('media wait is bounded and restricted to post research',async()=>{
    await assert.rejects(research({config:c,helpers:h}),/media_wait_ms/);
  assert.equal(calls.length,0);
 });
+
+test('direct note_url post reads verified note state and detects browser stream without video DOM',async()=>{
+ const {h,calls}=harness({[id1]:{...detail('45'),media:{type:'unknown',video_source_available:false}}});
+ const base=h.js;let inspected=0;
+ h.js=async source=>{
+   if(source.includes('const id = "'+id1+'"')){
+     inspected++;
+     return {found:true,identity_verified:true,note_id:id1,type:'video',title:'声音设计1',text:'声音设计和节奏剪辑',
+       video:{media:{stream:{EF4:[{width:1280,height:720,masterUrl:'http://sns-video-zl.xhscdn.com/demo.mp4'}]}}}};
+   }
+   return base(source);
+ };
+ const url=`https://www.xiaohongshu.com/explore/${id1}?xsec_token=private-123&xsec_source=pc_followed`;
+ const r=await research({config:{operation:'post',note_url:url,detail_wait_ms:1000},helpers:h});
+ assert.equal(r.ok,true);assert.equal(r.selected.note_id,id1);
+ assert.equal(r.selected.media.type,'video');assert.equal(r.selected.media.stream_candidate_count,1);
+ assert.equal(r.selected.media.status,'stream_source_observed');assert.equal(inspected>=1,true);
+ assert.equal(JSON.stringify(r).includes('private-123'),false);
+ assert.equal(JSON.stringify(r).includes('demo.mp4'),false);
+ assert.ok(calls.some(([type,value])=>type==='goto'&&value===url));
+});
+test('study of a followed author batches individual notes and produces text-grounded topics',async()=>{
+ const {h}=followedHarness({[id1]:{...detail('40'),heading:'声音设计与节奏剪辑',body:'音效和节奏'},
+   [id2]:{...detail('10'),heading:'Vlog旅行与旁白',body:'路线和人物故事'}});
+ const original=h.js;
+ h.js=async source=>{
+   const matched=source.match(/const id = "([a-f0-9]{24})"/);
+   if(matched)return {found:true,identity_verified:true,note_id:matched[1],type:'video',title:'视频测试',
+     video:{media:{stream:{EF4:[{masterUrl:'http://sns-video-zl.xhscdn.com/a.mp4'}]}}}};
+   return original(source);
+ };
+ const r=await research({config:{operation:'study',author_name:'Film Studio',learning_focus:'editing',
+  scan_limit:2,study_limit:2,detail_wait_ms:1000,comment_limit:1},helpers:h});
+ assert.equal(r.status,'complete');assert.equal(r.studied_count,2);
+ assert.equal(r.posts[0].media.download,undefined);
+ assert.equal(r.posts[0].study.learning_focus,'editing');
+ assert.equal(r.study_overview.interpretation.includes('not verified editing techniques'),true);
+ assert.equal(JSON.stringify(r).includes('sns-video-zl.xhscdn.com/a.mp4'),false);
+});
+test('study by direct account URL does not require own followed profile',async()=>{
+ const {h}=harness({[id1]:detail('8')});
+ const accountUrl='https://www.xiaohongshu.com/user/profile/abcdef123456abcdef123456';
+ const original=h.js;
+ h.js=async source=>{
+   if(source.includes('const id = "'+id1+'"'))
+     return {found:true,identity_verified:true,note_id:id1,type:'video',video:{media:{stream:{}}}};
+   return original(source);
+ };
+ const r=await research({config:{operation:'study',account_url:accountUrl,learning_focus:'vlog',
+   scan_limit:2,study_limit:1,detail_wait_ms:1000},helpers:h});
+ assert.equal(r.ok,true);assert.equal(r.studied_count,1);
+ assert.equal(r.posts[0].study.learning_focus,'vlog');
+ assert.equal(r.account_url,accountUrl);
+});

@@ -24,6 +24,9 @@ provenance:
   source: skills/post/scripts/platforms/xhs
   migrated_code: true
 flows:
+  research:
+    status: tested_local
+    evidence: Single XHS note HTTPS web-stream download and identity-verified two-post studies for two followed authors were exercised on Neo Master; video analysis remains separate.
   post:
     status: migrated_unverified
     evidence: Migrated action; current Browser Workspace live verification pending.

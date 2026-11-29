@@ -46,10 +46,9 @@ class RejectRedirect(HTTPRedirectHandler):
         raise ResearchError("download: redirect not followed")
 
 
-def download_media(url, path):
+def download_media(url, path, limit=1024 * 1024 * 1024):
     if not authorized_url(url):
         raise ResearchError("download: expected direct authorized HTTPS media URL")
-    limit = 1024 * 1024 * 1024
     temp = path.with_suffix(".part")
     try:
         with build_opener(RejectRedirect()).open(
@@ -107,17 +106,25 @@ def main():
     src.add_argument("--input", type=Path, help="Existing authorized local media")
     src.add_argument("--url-file", type=Path,
                      help="Private file containing one authorized direct HTTPS media URL")
+    src.add_argument("--url-stdin", action="store_true",
+                     help="Read one authorized direct HTTPS media URL from standard input")
     src.add_argument("--video", type=Path, help="Existing authorized video-only file")
     src.add_argument("--video-url-file", type=Path, help="Private direct video URL file")
     p.add_argument("--audio", type=Path, help="Existing authorized separate audio file")
     p.add_argument("--audio-url-file", type=Path, help="Private direct audio URL file")
     p.add_argument("--output-dir", type=Path, required=True,
                    help="New private directory outside source Git")
+    p.add_argument("--max-bytes", type=int, default=1024 * 1024 * 1024,
+                   help="Maximum downloaded bytes, up to 1 GiB")
+    p.add_argument("--download-only", action="store_true",
+                   help="Only download and verify video; do not run Whisper")
     p.add_argument("--model", choices=["tiny", "base", "small", "medium",
                                       "large-v3-turbo"], default="tiny")
     p.add_argument("--language", choices=["zh", "en", "yue"], default="zh")
     a = p.parse_args()
     try:
+        if a.max_bytes <= 0 or a.max_bytes > 1024 * 1024 * 1024:
+            raise ResearchError("max-bytes: expected 1..1073741824")
         separate = a.video is not None or a.video_url_file is not None
         if separate != bool(a.audio or a.audio_url_file) or (a.audio and a.audio_url_file):
             raise ResearchError("input: separate video requires exactly one separate audio source")
@@ -128,16 +135,18 @@ def main():
             raise ResearchError("output-dir: must be outside source Git")
         a.output_dir.mkdir(mode=0o700, parents=True)
 
-        def resolve_media(local, url_file, filename):
+        def resolve_media(local, url_file, filename, from_stdin=False):
             if local is not None:
                 if not local.is_file():
                     raise ResearchError("input: local media file unavailable")
                 return local.resolve()
-            url = url_file.read_text(encoding="utf-8").strip()
+            url = (sys.stdin.read(8193) if from_stdin else url_file.read_text(encoding="utf-8")).strip()
+            if len(url) > 8192:
+                raise ResearchError("input: media URL exceeds limit")
             if not authorized_url(url) or "\n" in url or "\r" in url:
                 raise ResearchError("input: expected one authorized direct HTTPS media URL")
             path = a.output_dir / filename
-            download_media(url, path)
+            download_media(url, path, a.max_bytes)
             return path
 
         if separate:
@@ -152,8 +161,17 @@ def main():
                  "-i", str(audio_source), "-map", "0:v:0", "-map", "1:a:0",
                  "-c", "copy", str(media)], "merge", 600)
         else:
-            media = resolve_media(a.input, a.url_file, "media.download")
-        duration, streams = probe(media)
+            media = resolve_media(a.input, a.url_file, "media.mp4", a.url_stdin)
+        duration, streams = probe(media, required="video" if a.download_only else "audio")
+        if a.download_only:
+            receipt = {"status": "complete", "source": "direct_download" if (a.url_file or a.url_stdin or a.video_url_file or a.audio_url_file) else "local_file",
+                       "separate_tracks": separate, "duration_seconds": round(duration, 3),
+                       "video_stream": "video" in streams, "audio_stream": "audio" in streams,
+                       "bytes": media.stat().st_size, "file": media.name,
+                       "transcription": "not_requested"}
+            (a.output_dir / "receipt.json").write_text(json.dumps(receipt, indent=2))
+            print(json.dumps(receipt))
+            return 0
         audio = a.output_dir / "audio.wav"
         run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(media),
              "-map", "0:a:0", "-vn", "-ac", "1", "-ar", "16000",

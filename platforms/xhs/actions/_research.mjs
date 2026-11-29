@@ -1,6 +1,9 @@
-/** Read-only Xiaohongshu note research. No XHS network/API calls, posting, or reactions.
- * All evidence comes from the signed-in browser's visible profile and detail DOM. */
+/** Xiaohongshu research: browser-only metadata plus explicitly requested
+ * HTTPS CDN downloads. Never posts, follows, reacts, reads credentials, or
+ * serializes signed media URLs. Every note is identity-verified. */
 import { sleep } from '../../_action_helpers.mjs';
+import {readNoteMedia,mediaCandidates,downloadNoteMedia} from './_research_media.mjs';
+import {learningFocus,studyEvidence,rankStudyCards,studyOverview} from './_research_study.mjs';
 
 const XHS = 'https://www.xiaohongshu.com';
 const MAX_CANDIDATES = 60;
@@ -35,9 +38,18 @@ function validXhsUrl(input) {
   let url;
   try { url = new URL(input); } catch { throw new TypeError('note_url must be a Xiaohongshu HTTPS note URL'); }
   if (url.protocol !== 'https:' || url.hostname !== 'www.xiaohongshu.com' ||
+      url.username || url.password || url.port ||
       !/^\/(?:explore|discovery\/item)\/[a-f0-9]{24}$/i.test(url.pathname))
     throw new TypeError('note_url must be an HTTPS Xiaohongshu note detail URL');
   return url.pathname.match(/([a-f0-9]{24})$/i)[1];
+}
+function validAccountUrl(input) {
+  let url;
+  try {url=new URL(input)}catch{throw new TypeError('account_url must be an HTTPS Xiaohongshu user profile URL')}
+  if(url.protocol!=='https:'||url.hostname!=='www.xiaohongshu.com'||url.username||url.password||url.port||
+     !/^\/user\/profile\/[a-z0-9]{8,40}$/i.test(url.pathname))
+    throw new TypeError('account_url must be an HTTPS Xiaohongshu user profile URL');
+  return {navigation_url:url.href,profile_url:url.origin+url.pathname};
 }
 const snapshotCardScript = `(() => Array.from(document.querySelectorAll('section.note-item[data-note-id]')).map(e => {
   const id=e.getAttribute('data-note-id')||'';
@@ -252,8 +264,8 @@ async function followedProfile(h,profile,name) {
   }
   return {reason:'author_profile_not_verified'};
 }
-async function collectCards(h,profile,limit,requestedId=null,author=null) {
-  if(!author)await navigateReadOnly(h,`${profile}?tab=fav&subTab=note`);
+async function collectCards(h,profile,limit,requestedId=null,author=null,isAccount=false) {
+  if(!author&&!isAccount)await navigateReadOnly(h,`${profile}?tab=fav&subTab=note`);
   let cards=[];
   for (let i=0;i<16;i++) {
     try { cards=await h.js(snapshotCardScript); } catch { cards=[]; }
@@ -279,10 +291,10 @@ async function collectCards(h,profile,limit,requestedId=null,author=null) {
     try { cards=await h.js(snapshotCardScript); } catch { cards=[]; }
     if(cards.length===count && i>=3) break;
   }
-  return cards.slice(0,limit).map(card=>author?{...card,author,collected:null}:card);
+  return cards.slice(0,limit).map(card=>(author||isAccount)?{...card,author:author||card.author,collected:null}:card);
 }
-async function openFromCollection(h,profile,card,author=null) {
-  if(!author)await navigateReadOnly(h,`${profile}?tab=fav&subTab=note`);
+async function openFromCollection(h,profile,card,author=null,isAccount=false) {
+  if(!author&&!isAccount)await navigateReadOnly(h,`${profile}?tab=fav&subTab=note`);
   let clicked=false;
   for(let i=0;i<12;i++) {
     try { clicked=await h.js(`(() => {
@@ -297,7 +309,7 @@ async function openFromCollection(h,profile,card,author=null) {
   }
   return clicked;
 }
-async function extractDetail(h,card,sampleLimit,maxWaitMs,includeMediaUrl=false,author=null,mediaWaitMs=0) {
+async function extractDetail(h,card,sampleLimit,maxWaitMs,includeMediaUrl=false,author=null,mediaWaitMs=0,allowPartial=false) {
   let d=null,identityVerified=false;
   const attempts=Math.ceil(maxWaitMs/500);
   for(let i=0;i<attempts;i++) {
@@ -335,7 +347,7 @@ async function extractDetail(h,card,sampleLimit,maxWaitMs,includeMediaUrl=false,
   }
   if(mediaWaitMs&&d?.found&&noteIdentity((await h.page_info()).url,card.note_id))d=await refreshMedia(h,d,card,mediaWaitMs);
   if(author && !identityVerified)return {status:'blocked',reason:'note_identity_not_verified',note_id:card.note_id};
-  if(author && d?.found && !d.ready && (d.heading||d.body)){
+  if((author||allowPartial) && d?.found && !d.ready && (d.heading||d.body)){
     return {status:'partial',reason:'comment_detail_not_loaded',post:normalizeDetail(d,card,new Date().toISOString(),sampleLimit,includeMediaUrl)};
   }
   if(!d?.ready) return {status:'blocked',reason:'comment_detail_not_loaded',note_id:card.note_id,
@@ -345,37 +357,176 @@ async function extractDetail(h,card,sampleLimit,maxWaitMs,includeMediaUrl=false,
   return {status:'complete',post};
 }
 
+// The note state is used only for the active, identity-verified detail.
+// No candidate URL, signed parameter or browser identity is returned/logged.
+async function enrichPost(h,post,config){
+  let note=null;
+  try{note=await readNoteMedia(h,post.note_id)}catch{}
+  if(!note?.identity_verified||note.note_id!==post.note_id)return post;
+  if(!post.title && note.title)post.title=note.title;
+  if(!post.text && note.text)post.text=note.text;
+  if(note.type!=='video')return post;
+  const count=mediaCandidates(note.video).length;
+  const previous=post.media||{};
+  post.media={...previous,type:'video',note_type_verified:true,
+    stream_candidate_count:count,downloadable_source_observed:count>0,
+    status:count>0?'stream_source_observed':previous.status||'source_unavailable',
+    stt:previous.stt?.status==='transcribed'?previous.stt:{status:'not_transcribed',
+      next_step:count>0?'download_authorized_media_then_run_stt':'obtain_authorized_local_media_before_stt'}};
+  if(config.download_media===true){
+    try{post.media.download=await downloadNoteMedia({note_id:post.note_id,video:note.video,
+      output_dir:config.output_dir,max_media_mb:config.max_media_mb??250,
+      download_timeout_ms:config.download_timeout_ms??45000});}
+    catch(error){post.media.download={note_id:post.note_id,status:'failed',reason:String(error.message).slice(0,180)}}
+  }
+  return post;
+}
+function stateOnlyPost(note,id,card,sampleLimit){
+  return {note_id:id,url:sourceFor(id),title:note.title||card.title||'',author:card.author||null,
+    collected:card.collected??null,text:note.text||null,
+    media:{type:note.type==='video'?'video':'unknown',status:'unverified',
+      stt:{status:note.type==='video'?'not_transcribed':'not_applicable'}},
+    metrics:{likes:parseMetric(''),saves:parseMetric(''),comments:parseMetric('')},
+    comments_sample:[],sampled_count:0,sampled_coverage:'not_observed',observed_at:new Date().toISOString(),
+    evidence:{note_state_identity_verified:true,detail_loaded:false,comment_total_from:null}};
+}
+async function researchDirectPost(h,url,id,config,sampleLimit,waitMs,threshold,mediaWaitMs){
+  await navigateReadOnly(h,url);
+  let identity=false, note=null;
+  for(let i=0;i<12;i++){
+    const page=await h.page_info().catch(()=>null);
+    if(page && /\/(404|login)(?:\?|$)/.test(page.url||''))
+      return {ok:false,status:'blocked',operation:'post',reason:'note_page_unavailable',publication_allowed:false};
+    if(page&&noteIdentity(page.url,id)){
+      identity=true;
+      try{note=await readNoteMedia(h,id)}catch{}
+      if(note?.identity_verified)break;
+    }
+    await sleep(350);
+  }
+  if(!identity||!note?.identity_verified)
+    return {ok:false,status:'blocked',operation:'post',reason:'target_note_identity_unverified',publication_allowed:false};
+  const card={note_id:id,author:null,collected:null,title:note.title||'',likes_display:''};
+  const result=await extractDetail(h,card,sampleLimit,waitMs,false,true,mediaWaitMs,true);
+  let post=result.post;
+  if(!post)post=stateOnlyPost(note,id,card,sampleLimit);
+  await enrichPost(h,post,config);
+  post.qualifies_comment_threshold=post.metrics.comments.value!==null && post.metrics.comments.value>threshold;
+  return {ok:!!post,status:result.post?result.status:'partial',operation:'post',
+    selected:post,source:'signed_in_xhs_browser_current_note',
+    coverage:'current_note_only; comments may be unavailable',
+    publication_allowed:false,
+    ...(result.reason?{reason:result.reason}:result.post?{}:{reason:'detail_dom_unavailable; verified_note_state_only'})};
+}
+async function researchStudy(h,{author,account,limit,studyLimit,sampleLimit,waitMs,threshold,focus,downloadLimit,config,mediaWaitMs}){
+  let target;
+  if(author){
+    const own=await currentProfile(h);
+    if(!own)return {ok:false,status:'blocked',operation:'study',reason:'login_or_own_profile_unavailable'};
+    target=await followedProfile(h,own,author);
+    if(target.reason)return {ok:false,status:'blocked',operation:'study',reason:target.reason,author};
+  }else{
+    target={url:account.profile_url};
+    await navigateReadOnly(h,account.navigation_url);
+    const page=await h.page_info().catch(()=>null);
+    if(!page || !page.url.startsWith(account.profile_url))
+      return {ok:false,status:'blocked',operation:'study',reason:'account_profile_not_verified'};
+  }
+  const isAccount=!!account;
+  const list=await collectCards(h,target.url,limit,null,author,isAccount);
+  if(!list.length)return {ok:false,status:'blocked',operation:'study',reason:'no_visible_account_cards',
+    coverage:'visible_account_cards_only',publication_allowed:false};
+  const selected=rankStudyCards(list,focus).slice(0,studyLimit);
+  const posts=[],blockers=[];
+  let downloads=0;
+  // A note detail may replace/recycle the account card grid. Re-establish the
+  // verified profile before EVERY next post; never reuse the last modal.
+  const accountNavigation=author?target.url:account.navigation_url;
+  for(const card of selected){
+    await navigateReadOnly(h,accountNavigation);
+    const clicked=await openFromCollection(h,target.url,card,author,isAccount);
+    if(!clicked){blockers.push({note_id:card.note_id,reason:'account_card_not_available_for_click'});continue;}
+    const result=await extractDetail(h,card,sampleLimit,waitMs,false,author||'account',mediaWaitMs,true);
+    let post=result.post;
+    if(!post){
+      let state=null;
+      try{if(noteIdentity((await h.page_info()).url,card.note_id))state=await readNoteMedia(h,card.note_id)}catch{}
+      if(state?.identity_verified)post=stateOnlyPost(state,card.note_id,card,sampleLimit);
+    }
+    if(!post){blockers.push({note_id:card.note_id,reason:result.reason||'detail_unavailable'});continue;}
+    const canDownload=config.download_media===true&&downloads<downloadLimit;
+    await enrichPost(h,post,{...config,download_media:canDownload});
+    if(post.media?.download&&post.media.download.status!=='source_unavailable')downloads++;
+    post.study=studyEvidence(focus,post.title,post.text);
+    post.study.evidence_level='title_and_visible_text';
+    post.qualifies_comment_threshold=post.metrics.comments.value!==null&&post.metrics.comments.value>threshold;
+    posts.push({status:result.post?result.status:'partial',...post});
+  }
+  const partial=blockers.length>0||posts.some(p=>p.status!=='complete'||
+    (p.media?.download && !['downloaded','reused','source_unavailable'].includes(p.media.download.status)));
+  return {ok:posts.length>0,status:posts.length?(partial?'partial':'complete'):'blocked',
+    operation:'study',author:author||null,account_url:target.url,
+    learning_focus:focus,study_limit:studyLimit,observed_account_cards:list.length,
+    attempted_count:selected.length,studied_count:posts.length,posts,blockers,
+    study_overview:studyOverview(posts,focus),
+    coverage:'visible_account_cards_only; ranked by title keyword matches; not exhaustive',
+    source:'signed_in_xhs_browser_visible_dom_and_verified_note_state',publication_allowed:false};
+}
+
 /**
- * config: {operation:'collections'|'author'|'post', author_name?:exact followed display name, scan_limit:1..60,
+ * config: {operation:'collections'|'author'|'post'|'study', author_name?:exact followed display name, account_url?:profile URL, scan_limit:1..60,
  *          min_comments_exclusive:integer>=0, comment_limit:1..100,
- *          detail_wait_ms:1000..30000, media_wait_ms?:0..15000, note_id?:ID, note_url?:XHS URL}
+ *          detail_wait_ms:1000..30000, media_wait_ms?:0..15000, note_id?:ID, note_url?:XHS URL,
+ *          learning_focus?:editing|vlog|general, study_limit?:1..12, download_media?:boolean,
+ *          download_limit?:1..8, output_dir?:absolute path, max_media_mb?:1..1024}
  * Returns read-only, evidence-labelled metrics. Qualification requires a
  * visible, labelled comment count. Never infer from likes or a loaded sample.
  */
 export default async function research({config:c={},helpers:h,log=()=>{}}) {
-  const operation=c.operation||'collections';
-  if(!['collections','author','post'].includes(operation)) throw new TypeError('operation must be collections, author or post');
+  const operation=c.operation==='batch'?'study':c.operation||'collections';
+  if(!['collections','author','post','study'].includes(operation)) throw new TypeError('operation must be collections, author, post or study');
   const author=c.author_name;
   if(author!==undefined&&(typeof author!=='string'||!author.trim()||author!==author.trim()||author.length>100))
     throw new TypeError('author_name must be an exact followed display name');
+  const account=c.account_url===undefined?null:validAccountUrl(c.account_url);
+  if(author&&account)throw new TypeError('author_name and account_url are mutually exclusive');
   if(operation==='author'&&!author)throw new TypeError('author operation requires author_name');
-  if(operation==='collections'&&author)throw new TypeError('author_name requires author or post operation');
+  if(operation==='study'&&!author&&!account)throw new TypeError('study requires author_name or account_url');
+  if(operation==='collections'&&(author||account))throw new TypeError('author_name/account_url require author, post or study operation');
+  if(operation==='author'&&account)throw new TypeError('account_url requires study operation');
+  if(operation==='post'&&account)throw new TypeError('account_url requires study operation');
   const limit=intOption(c.scan_limit,'scan_limit',20,MAX_CANDIDATES);
-  const sampleLimit=intOption(c.comment_limit,'comment_limit',50,MAX_SAMPLES);
-  const waitMs=intOption(c.detail_wait_ms,'detail_wait_ms',10000,30000);
+  const sampleLimit=intOption(c.comment_limit,'comment_limit',operation==='study'?8:50,MAX_SAMPLES);
+  const waitMs=intOption(c.detail_wait_ms,'detail_wait_ms',operation==='study'?4500:10000,30000);
   if(waitMs<1000)throw new TypeError('detail_wait_ms must be at least 1000');
   const threshold=c.min_comments_exclusive??1000;
   if(!Number.isInteger(threshold)||threshold<0)throw new TypeError('min_comments_exclusive must be a nonnegative integer');
-  if(c.include_media_url!==undefined && typeof c.include_media_url!=='boolean')throw new TypeError('include_media_url must be boolean');
+  if(c.include_media_url!==undefined&&typeof c.include_media_url!=='boolean')throw new TypeError('include_media_url must be boolean');
+  if(c.download_media!==undefined&&typeof c.download_media!=='boolean')throw new TypeError('download_media must be boolean');
+  if(c.download_media&&operation!=='post'&&operation!=='study')throw new TypeError('download_media requires post or study');
+  if(c.output_dir!==undefined&&(typeof c.output_dir!=='string'||!c.output_dir.startsWith('/')))
+    throw new TypeError('output_dir must be an absolute path');
+  if(c.max_media_mb!==undefined&&(!Number.isInteger(c.max_media_mb)||c.max_media_mb<1||c.max_media_mb>1024))
+    throw new TypeError('max_media_mb must be an integer from 1 to 1024');
+  if(c.download_timeout_ms!==undefined&&(!Number.isInteger(c.download_timeout_ms)||c.download_timeout_ms<1000||c.download_timeout_ms>180000))
+    throw new TypeError('download_timeout_ms must be 1000..180000');
   const mediaWaitMs=c.media_wait_ms??(operation==='post'&&c.include_media_url===true?6000:0);
   if(!Number.isInteger(mediaWaitMs)||mediaWaitMs<0||mediaWaitMs>15000)
     throw new TypeError('media_wait_ms must be an integer from 0 to 15000');
-  if(operation!=='post'&&mediaWaitMs)
-    throw new TypeError('media_wait_ms requires post operation');
+  if(!['post','study'].includes(operation)&&mediaWaitMs)
+    throw new TypeError('media_wait_ms requires post or study operation');
   const requestedId=c.note_url?validXhsUrl(c.note_url):c.note_id||null;
   if(requestedId&&!noteIdPattern.test(requestedId))throw new TypeError('invalid note_id');
+  if(c.note_url&&c.note_id&&c.note_id.toLowerCase()!==requestedId.toLowerCase())throw new TypeError('note_url/note_id mismatch');
   if(operation==='post'&&!requestedId)throw new TypeError('post mode requires note_id or note_url');
   if(operation==='author'&&requestedId)throw new TypeError('author catalog does not accept note_id or note_url; use post');
+  if(operation==='study'&&requestedId)throw new TypeError('study requires account/author; for a note use post');
+  const studyLimit=intOption(c.study_limit,'study_limit',5,12);
+  const downloadLimit=intOption(c.download_limit,'download_limit',2,8);
+  const focus=learningFocus(c.learning_focus||'general');
+  if(operation==='study')return researchStudy(h,{author,account,limit,studyLimit,sampleLimit,waitMs,threshold,focus,downloadLimit,config:c,mediaWaitMs});
+  if(operation==='post'&&c.note_url&&!author)
+    return researchDirectPost(h,c.note_url,requestedId,c,sampleLimit,waitMs,threshold,mediaWaitMs);
 
   const profile=await currentProfile(h);
   if(!profile) return {ok:false,status:'blocked',operation,reason:'login_or_own_profile_unavailable'};
@@ -394,7 +545,10 @@ export default async function research({config:c={},helpers:h,log=()=>{}}) {
       if(!await openFromCollection(h,target.url,card,author))
         return {...base,ok:false,status:'blocked',reason:'author_card_not_available_for_click',selected:null};
       const result=await extractDetail(h,card,sampleLimit,waitMs,c.include_media_url===true,author,mediaWaitMs);
-      if(result.post)result.post.qualifies_comment_threshold=result.post.metrics.comments.value!==null&&result.post.metrics.comments.value>threshold;
+      if(result.post){
+        await enrichPost(h,result.post,c);
+        result.post.qualifies_comment_threshold=result.post.metrics.comments.value!==null&&result.post.metrics.comments.value>threshold;
+      }
       return {...base,ok:result.status==='complete',status:result.status,selected:result.post??null,
         ...(result.reason?{reason:result.reason}:{})};
     }
@@ -413,6 +567,7 @@ export default async function research({config:c={},helpers:h,log=()=>{}}) {
     const result=await extractDetail(h,card,sampleLimit,waitMs,c.include_media_url===true,null,mediaWaitMs);
     if(result.status==='complete') {
       const post=result.post;
+      if(operation==='post')await enrichPost(h,post,c);
       const count=post.metrics.comments.value;
       // The raw total must be present; approximation is allowed only when the
       // displayed count itself confidently exceeds the chosen threshold.

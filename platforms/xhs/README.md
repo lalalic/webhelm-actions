@@ -5,12 +5,12 @@ description: "Xiaohongshu Browser Workspace posting and creator-manager assets."
 
 # Xiaohongshu
 
-Use the parent Browser Workspace skill contract first. The
+Use the current WebHelm Skill for caller-owned browser Sessions. The
 `actions/` directory contains the canonical migrated mechanics used by
 `skills/post`; posting-domain validation and publish semantics remain in `post`.
 
 
-## Read-only research (`research` Action)
+## Browser research (`research` Action)
 
 Use `webhelm platform run xhs research --session-id SESSION_ID --config /path/to/options.json` in an **owned** signed-in browser Session. This is separate from creator `manage`: it reads **my saved posts** (not my posts or likes), or the visible note catalog of an explicitly named followed author, and can retrieve a specific note from either source by `note_id` or `note_url`. Never writes comments, changes likes/saves, or posts.
 
@@ -30,11 +30,82 @@ metrics left null. The existing saved-post comment-threshold contract is unchang
 Video transcription and scene analysis remain separate Work Node steps, not
 claims made by the Action itself.
 
+### Research modes and learning targets
+
+Use the same `xhs research` Action for one note or a bounded creator study:
+
+| `operation` | Purpose | Minimum selector |
+| --- | --- | --- |
+| `collections` (default) | Examine own saved notes and comment threshold | signed-in profile |
+| `author` | List visible posts by an exact **followed** author | `author_name` |
+| `post` | Research one note; **direct share URL** does not require it to be saved | `note_url` (including query token), or existing `note_id` lookup |
+| `study` (also `batch`) | Inspect a bounded set of one followed/public creator's posts | `author_name` **or** `account_url` |
+
+When using `note_url`, pass the **full original XHS share URL** privately in
+the configuration; an `xsec_token` may be needed to load the note. The Action
+verifies the exact note ID against `window.__INITIAL_STATE__`, then reads
+observed DOM text/comment evidence. Only the short, canonical post URL appears
+in output. The browser may have no `<video>` tag even when the verified note
+contains `video.media.stream.EF4` or `mediaV2` candidates. Never interpret
+missing DOM video as proof that the post is an image.
+
+**Editing learning example — 南门录像厅-阿浪 (exact followed name):**
+
+```json
+{
+  "operation": "study", "author_name": "南门录像厅-阿浪",
+  "learning_focus": "editing", "scan_limit": 20,
+  "study_limit": 5, "comment_limit": 8,
+  "download_media": true, "download_limit": 3
+}
+```
+
+**Vlog learning example — 秋拾Studio:**
+
+```json
+{
+  "operation": "study", "author_name": "秋拾Studio",
+  "learning_focus": "vlog", "scan_limit": 20,
+  "study_limit": 5, "download_media": true, "download_limit": 3
+}
+```
+
+For an account not in the followed list, supply its exact
+`https://www.xiaohongshu.com/user/profile/ACCOUNT_ID` as `account_url` instead
+of `author_name`. No account search or automatic follow action is performed.
+Only the observed first `scan_limit` cards are candidates; at most
+`study_limit` (1–12, default 5) are researched. Cards are ranked by **title
+keyword matches** for the `editing` or `vlog` goal (or existing order for
+`general`). Each post receives `study.observed_text_signals` from its title
+and visible description; these are **research leads, not video editing,
+shot-by-shot or storytelling findings**. The response includes a study
+summary, partial-result blockers, and file receipts when requested. It does
+not invent narrative, hooks, shot sequences or voiceover from post titles.
+
+For opt-in media downloads, set `download_media:true` (default false).
+`download_limit` caps attempted downloads per batch (default 2, max 8),
+`max_media_mb` caps each media file (default 250 MiB, max 1024 MiB), and
+`output_dir` optionally chooses an absolute directory outside Git; by default
+files go under `~/Downloads/XHS-Research/NOTE_ID/media.mp4` with a validated
+`receipt.json`. Existing files are reused only after size and receipt checks.
+The result reports the saved file, SHA-256, `ffprobe` duration and audio
+presence. It does not return, write or log signed media URLs, cookies or
+headers; URLs are transferred in memory through a temporary stdin pipe to
+`research-media.py --download-only`. A failed note does not fail the entire
+study; per-post `status` and blockers stay explicit. Neither the original
+watermark state nor source copyright are inferred from a download.
+
+Actual editing/Vlog technique learning needs further **video/vision review**
+and optional audio transcription on downloaded clips. These steps are separate
+from browser metadata; the `study_overview.next_step` describes the handoff.
+
 The result distinguishes three engagement metrics: `likes`, `saves`, and **comments**. A confirmed comments metric comes only from the detail page's labelled `共 N 条评论`, not the card's like count or the number of loaded comments. `raw` is preserved and approximate Chinese/K suffixes are identified. When detail data is loading, blocked, or unavailable, the action returns a specific blocker and does not set comment count to zero or declare qualification. Sampled comment texts and reply flags are read from visible DOM only, without claiming exhaustive or unbiased coverage. Never store comment text in Git or expose access tokens. No publication authorization is inferred.
 
 ### Full post research / video speech transcription
 
-The ChatGPT command **`research <XHS post>`** is a higher-level *workflow*, not an alias for this single WebHelm Action. It should use `xhs research` for signed-in page metadata, **post正文**, comment count, collection/like totals, and visible comment replies, then inspect actual video media and invoke **Work Node** STT/Whisper for the video audio as a separate processing step. Do not describe UI captions or webpage text as STT. This read-only browser Action itself **does not transcribe audio** or store/download videos; its `media` field identifies a playable XHS video (when visible), duration if available, and `stt.status=not_transcribed` with next-step guidance. When the calling workflow can securely transfer the authorized video source to Work Node, it can explicitly request `include_media_url:true` (the result then contains a potentially signed, time-limited media URL: keep it private, never commit it or log it). The end-to-end ChatGPT response should combine observed post metadata, video/audio transcript with timestamps, frames/scene cues where obtained, and uncertainties; do not claim an STT transcript until actually produced.
+The ChatGPT command **`research <XHS post>`** is a higher-level *workflow*, not an alias for this single WebHelm Action. It should use `xhs research` for signed-in page metadata, **post正文**, comment count, collection/like totals, and visible comment replies, then inspect actual video media and invoke **Work Node** STT/Whisper for the video audio as a separate processing step. Do not describe UI captions or webpage text as STT. The browser research part remains read-only; with `download_media:true` it may
+save verified media using an ordinary HTTPS request to XHS CDN. It does not
+post or react. Without that opt-in it **does not transcribe audio** or save videos; its `media` field identifies a playable XHS video (when visible), duration if available, and `stt.status=not_transcribed` with next-step guidance. When the calling workflow can securely transfer the authorized video source to Work Node, it can explicitly request `include_media_url:true` (the result then contains a potentially signed, time-limited media URL: keep it private, never commit it or log it). The end-to-end ChatGPT response should combine observed post metadata, video/audio transcript with timestamps, frames/scene cues where obtained, and uncertainties; do not claim an STT transcript until actually produced.
 
 For single-post video research, set `media_wait_ms:6000` (0–15000 ms;
 defaults to 6000 when `include_media_url:true` for a post). Comment
