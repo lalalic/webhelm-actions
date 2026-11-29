@@ -69,41 +69,21 @@ export async function run({ helpers, config = {}, log = () => {} }) {
     }
   }
   const {networkThreadReceipt}=await currentHelper("./_network-thread-receipt.mjs");
-  const mode = async () =>
-    await js(
-      `(() => {const b=[...document.querySelectorAll('button')],f=n=>b.find(x=>(x.textContent||'').trim()===n&&x.hasAttribute('aria-pressed')),c=f('Chat'),w=f('Work');if(!c||!w)return 'unknown';if(c.getAttribute('aria-pressed')==='true'&&w.getAttribute('aria-pressed')==='false')return 'chat';if(w.getAttribute('aria-pressed')==='true'&&c.getAttribute('aria-pressed')==='false')return 'work';return 'unknown';})()`,
-    );
+  // New-thread and new-turn use the same URL-prefilled Send contract.
+  // Do not inspect or click Chat/Work or New chat controls. Verify the
+  // destination instead; an existing conversation or foreign origin must
+  // not be treated as a new conversation.
   await goto_url(url);
   await wait_for_load();
   await requireNoDeliveryError(helpers);
-  if (await mode() === "work") {
-    if (
-      !await js(
-        `(() => {const c=[...document.querySelectorAll('button')].find(b=>(b.textContent||'').trim()==='Chat'&&b.hasAttribute('aria-pressed'));if(!c||c.disabled)return false;c.click();return true;})()`,
-      )
-    ) throw new Error("Cannot select Chat mode");
-    for (let i = 0; i < 30 && await mode() !== "chat"; i++) await sleep(200);
-  }
-  if (await mode() !== "chat") {
-    const tempMode = temporary &&
-      await js(
-        `(() => {const t=[...document.querySelectorAll('button')].some(b=>(b.getAttribute('aria-label')||'').toLowerCase().includes('turn off temporary chat'));const c=[...document.querySelectorAll('[role="textbox"],textarea')].some(e=>(e.getAttribute('aria-label')||'').trim()==='Ask ChatGPT');return t&&c;})()`,
-      );
-    // The current Project/home Chat view sometimes omits Chat/Work mode
-    // toggles entirely. In that case it is still the ordinary Chat landing
-    // view (not Work) when the project/root URL and New chat control agree.
-    // This is MODE verification, never submission readiness: the prompt URL,
-    // enabled Send and Stop checks remain owned by prefilledSubmit below.
-    const implicitChatMode = !temporary && await js(
-      String.raw`(() => {const b=[...document.querySelectorAll('button')],m=b.filter(x=>['Chat','Work'].includes((x.textContent||'').trim())&&x.hasAttribute('aria-pressed')),work=m.find(x=>(x.textContent||'').trim()==='Work'),path=location.pathname;return location.hostname==='chatgpt.com'&&m.length===0&&(!work||work.getAttribute('aria-pressed')!=='true')&&(path==='/'||/^\/g\/g-p-[A-Za-z0-9_-]+\/?$/.test(path))&&[...document.querySelectorAll('button,a[href]')].some(x=>{if((x.textContent||'').trim()!=='New chat'&&x.getAttribute('aria-label')!=='New chat')return false;if(x.tagName!=='A')return true;const u=new URL(x.href,location.href);return u.origin===location.origin&&u.pathname==='/';});})()`,
-    );
-    if (!tempMode && !implicitChatMode) {
-      throw new Error("new-thread Chat mode could not be verified");
-    }
-  }
-  if (!temporary) {
-    await goto_url(url);
-    await wait_for_load();
+  const observed = new URL((await page_info()).url);
+  const parts = observed.pathname.split('/').filter(Boolean);
+  const expectedProject = project_id && parts[0] === 'g' &&
+    (parts[1] === project_id || parts[1]?.startsWith(project_id + '-')) &&
+    (parts.length === 2 || (parts.length === 3 && parts[2] === 'project'));
+  if (observed.origin !== 'https://chatgpt.com' ||
+      (project_id ? !expectedProject : parts.length !== 0)) {
+    throw new Error('ChatGPT new-thread destination mismatch');
   }
   if (
     temporary &&

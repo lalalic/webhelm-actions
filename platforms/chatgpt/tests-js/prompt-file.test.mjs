@@ -14,7 +14,7 @@ function browserFixture(){
     sleep:async()=>{},
     goto_url:async url=>{calls.navigation.push(url)},
     wait_for_load:async()=>{},
-    page_info:async()=>({url:'https://chatgpt.com/c/same-thread'}),
+    page_info:async()=>({url:clicked?'https://chatgpt.com/c/same-thread':(calls.navigation.at(-1)||'https://chatgpt.com/')}),
     upload_file:async (selector,file)=>{
       assert.equal(selector,'input[type="file"]');
       assert.ok(existsSync(file));
@@ -26,7 +26,6 @@ function browserFixture(){
       if(script.includes('data-reasoning-slider'))return {ready:true,caption:'Thinking effort\nHigh'};
       if(script===SEND_ENABLED_JS)return !clicked;
       if(script===CLICK_SEND_JS){clicked=true;calls.clicks++;return true;}
-      if(script.includes('const b=[...document.querySelectorAll(\'button\')],f=n'))return 'chat';
       if(script.includes('could not load this chatgpt conversation'))return null;
       if(script.includes('input[name="upload-media"]'))return 'input[type="file"]';
       if(script.includes('button[aria-label^="Remove "]'))return {names:['prompt.md'],pending:false};
@@ -200,24 +199,53 @@ test('new-thread falls back to correlated network ID after real URL wait contrac
   assert.deepEqual(steps,['observe','arm','send','close']);
 });
 
-test('implicit Chat mode expression parses on browsers without mode toggle',async()=>{
-  const f=browserFixture(), original=f.helpers.js;
-  let checked=false;
+test('new-thread needs no Chat/Work or New chat controls and navigates once',async()=>{
+  const f=browserFixture(),original=f.helpers.js;
   f.helpers.js=async expression=>{
-    if(expression.includes("f=n=>b.find"))return 'unknown';
-    if(expression.includes('path=location.pathname')){
-      const fakeAnchor={tagName:'A',href:'https://chatgpt.com/?noauth_recent_chat_failed=1',
-        textContent:'New chat',getAttribute:()=>null};
-      const fakeDocument={querySelectorAll:selector=>selector==='button'?[]:[fakeAnchor]};
-      const context={document:fakeDocument,location:new URL('https://chatgpt.com/'),URL};
-      assert.equal(new Script(expression).runInNewContext(context),true);
-      fakeAnchor.href='https://example.test/';
-      assert.equal(new Script(expression).runInNewContext(context),false);
-      checked=true;return true;
-    }
+    assert.doesNotMatch(expression,/f=n=>b.find|New chat|Cannot select Chat mode/);
     return original(expression);
   };
-  const r=await newThread({helpers:f.helpers,config:{message:'test implicit chat mode'}});
-  assert.equal(checked,true);
+  const r=await newThread({helpers:f.helpers,config:{message:'test URL prefill',thinking_level:''}});
   assert.equal(r.verified_by,'send-clicked');
+  assert.equal(r.thread_id,'same-thread');
+  assert.equal(f.calls.navigation.length,1);
+  assert.equal(f.calls.clicks,1);
+});
+
+test('new-thread refuses a wrong landing route before Send',async()=>{
+  for(const destination of ['https://example.test/','https://chatgpt.com/c/existing-thread','https://chatgpt.com/g/other/project']){
+    const f=browserFixture();
+    f.helpers.page_info=async()=>({url:destination});
+    await assert.rejects(newThread({helpers:f.helpers,config:{message:'never send'}}),/destination mismatch/);
+    assert.equal(f.calls.clicks,0);
+  }
+});
+
+test('project new-thread preserves project scope before and after Send',async()=>{
+  const f=browserFixture();
+  f.helpers.page_info=async()=>({url:f.calls.clicks?'https://chatgpt.com/g/g-p-abc-title/c/same-thread':'https://chatgpt.com/g/g-p-abc-title/project'});
+  const result=await newThread({helpers:f.helpers,config:{project_id:'g-p-abc',message:'project test',thinking_level:''}});
+  assert.equal(result.thread_id,'same-thread');
+  assert.equal(f.calls.navigation.length,1);
+  assert.equal(f.calls.clicks,1);
+  const other=browserFixture();
+  other.helpers.page_info=async()=>({url:'https://chatgpt.com/g/g-p-abcd/project'});
+  await assert.rejects(newThread({helpers:other.helpers,config:{project_id:'g-p-abc',message:'never send'}}),/destination mismatch/);
+  assert.equal(other.calls.clicks,0);
+});
+
+test('temporary new-thread retains its explicit temporary-mode verification',async()=>{
+  const f=browserFixture(),original=f.helpers.js;
+  f.helpers.js=async expression=>{
+    if(expression.includes("location.search.includes('temporary-chat=true')"))return true;
+    return original(expression);
+  };
+  const r=await newThread({helpers:f.helpers,config:{message:'temporary test',temporary:true,thinking_level:''}});
+  assert.equal(r.temporary,true);
+  assert.equal(r.thread_id,null);
+  assert.equal(f.calls.navigation.length,1);
+  assert.equal(f.calls.clicks,1);
+  const wrong=browserFixture();
+  await assert.rejects(newThread({helpers:wrong.helpers,config:{message:'never send',temporary:true,thinking_level:''}}),/Temporary Chat mode was not activated/);
+  assert.equal(wrong.calls.clicks,0);
 });
