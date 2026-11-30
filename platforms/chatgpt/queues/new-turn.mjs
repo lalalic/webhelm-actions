@@ -3,6 +3,8 @@
 export default {
   action: 'new-turn',
   validate: 'validate_new_turn_ready',
+  // The queue owns this same Session from successful validation through Send.
+  execute: config => ({...config, queue_prefilled: true}),
   group: config => {
     if (typeof config.thread_id!=='string' || !config.thread_id.trim()) throw TypeError('thread_id is required');
     return config.thread_id;

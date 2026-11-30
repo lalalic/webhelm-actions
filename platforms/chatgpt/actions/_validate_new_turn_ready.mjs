@@ -13,6 +13,6 @@ export async function run({helpers,config={}}) {
   do {
     if (await helpers.js(SEND_ENABLED_JS)) return true;
     if (Date.now()>=deadline) return false;
-    await (helpers.sleep ? helpers.sleep(0.25) : new Promise(resolve=>setTimeout(resolve,250)));
+    await (helpers.sleep ? helpers.sleep(250) : new Promise(resolve=>setTimeout(resolve,250)));
   } while(true);
 }

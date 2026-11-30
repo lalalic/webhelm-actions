@@ -27,6 +27,7 @@ import {
   prefilledSubmitWithApp,
   requireNoDeliveryError,
   targetUrl,
+  sameChatGPTThreadRoute,
 } from "./_action-common.mjs";
 export async function run({ helpers, config = {} }) {
   // Queue routing belongs to WebHelm; this Action always sends directly.
@@ -51,15 +52,18 @@ export async function run({ helpers, config = {} }) {
   // The thread ID alone is sufficient. ChatGPT may canonicalize this
   // ordinary URL to its Project-scoped /g/<id>[-slug]/c/<thread> URL.
   const url = targetUrl({ thread_id, prompt: deliveryMessage(prompt,enforcement_context) });
-  await goto_url(url);
-  await wait_for_load();
+  // Queue validation already navigated and prefilled this exact request.
+  // Preserve its ready composer; direct calls must still navigate.
+  if (config.queue_prefilled !== true) {
+    await goto_url(url);
+    await wait_for_load();
+  }
   await requireNoDeliveryError(helpers);
   // A plain /c/<id>?prompt= URL can canonically redirect to
   // /g/<project-id>[-slug]/c/<id>. Verify the ID, not pathname equality.
   const observedUrl = (await page_info()).url;
   const observedPath = new URL(observedUrl).pathname.replace(/\/$/, "");
-  if (decodeURIComponent(observedPath.split("/").pop() || "") !== thread_id ||
-      !observedPath.includes("/c/")) {
+  if (!sameChatGPTThreadRoute(url, observedUrl)) {
     throw new Error("ChatGPT thread redirect mismatch");
   }
   const observedScope = observedPath.match(/\/g\/([^/]+)\/c\//)?.[1] || null;

@@ -15,7 +15,7 @@ test("manifest maps every ChatGPT action to an existing native .mjs module", () 
   const entries = [...body.matchAll(/^\s{2}[\w-]+:\s+"([^"]+)"/gm)].map((m) =>
     m[1]
   );
-  assert.equal(entries.length, 10);
+  assert.equal(entries.length, 11);
   for (const file of entries) {
     assert.match(file, /\.mjs$/);
     assert.ok(existsSync(join(root, file)), file);
@@ -404,4 +404,31 @@ test('queued and direct new-turn share binary attachment upload before one Send 
   assert.equal(clicks,1);
   assert.equal(outcome.verified_by,'send-clicked');
   assert.equal(new URL(nav).searchParams.get('prompt'),'Check image');
+});
+
+test('queue READY hands the same prefilled Session to new-turn without duplicate navigation', async () => {
+  const policy = (await import('../queues/new-turn.mjs')).default;
+  const {run: validate} = await import('../actions/_validate_new_turn_ready.mjs');
+  const {SEND_ENABLED_JS, CLICK_SEND_JS} = await import('../runtime/lifecycle-common.mjs');
+  const config = {thread_id:'test-thread-123',message:'queued prompt',thinking_level:''};
+  let navs = 0, clicks = 0, ready = false, observedUrl = '';
+  const helpers = {
+    goto_url: async url => { navs++; observedUrl=url; ready=navs===1; },
+    wait_for_load: async () => {},
+    page_info: async () => ({url:observedUrl}),
+    sleep: async () => {},
+    js: async source => {
+      if (source === SEND_ENABLED_JS) return ready;
+      if (source === CLICK_SEND_JS) { clicks++; return ready; }
+      return null;
+    },
+  };
+  assert.equal(await validate({helpers,config}),true);
+  const receipt=await newTurn({helpers,config:policy.execute(config)});
+  assert.equal(receipt.verified_by,'send-clicked');
+  assert.equal(navs,1,'navigation must occur only during validation');
+  assert.equal(clicks,1);
+  observedUrl='https://chatgpt.com/c/different-thread';
+  await assert.rejects(()=>newTurn({helpers,config:policy.execute(config)}),/thread redirect mismatch/);
+  assert.equal(clicks,1,'wrong thread cannot be sent');
 });
