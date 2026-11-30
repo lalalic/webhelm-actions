@@ -87,23 +87,22 @@ For opt-in media downloads, set `download_media:true` (default false).
 `max_media_mb` caps each media file (default 250 MiB, max 1024 MiB), and
 `output_dir` optionally chooses an absolute directory outside Git; by default
 files go under `~/Downloads/XHS-Research/NOTE_ID/media.mp4` with a validated
-`receipt.json`. Existing files are reused only after size and receipt checks.
+`receipt.json`. Research prefers declared audio-bearing streams, then smaller resolutions; distinct master renditions precede backup URLs. Audio-less MP4s cannot satisfy research downloads. Existing files are reused only after size, receipt and actual audio-stream checks; use a new output directory for an old silent download.
 The result reports the saved file, SHA-256, `ffprobe` duration and audio
 presence. It does not return, write or log signed media URLs, cookies or
-headers; URLs are transferred in memory through a temporary stdin pipe to
-`research-media.py --download-only`. A failed note does not fail the entire
+headers; native JavaScript streams the bounded HTTPS response into a private file, rejects redirects and partial responses, and verifies both video and audio with ffprobe. A failed note does not fail the entire
 study; per-post `status` and blockers stay explicit. Neither the original
 watermark state nor source copyright are inferred from a download.
 
 Actual editing/Vlog technique learning needs further **video/vision review**
-and optional audio transcription on downloaded clips. These steps are separate
+and speech transcription on downloaded teaching clips. These steps are separate
 from browser metadata; the `study_overview.next_step` describes the handoff.
 
 The result distinguishes three engagement metrics: `likes`, `saves`, and **comments**. A confirmed comments metric comes only from the detail page's labelled `共 N 条评论`, not the card's like count or the number of loaded comments. `raw` is preserved and approximate Chinese/K suffixes are identified. When detail data is loading, blocked, or unavailable, the action returns a specific blocker and does not set comment count to zero or declare qualification. Sampled comment texts and reply flags are read from visible DOM only, without claiming exhaustive or unbiased coverage. Never store comment text in Git or expose access tokens. No publication authorization is inferred.
 
 ### Full post research / video speech transcription
 
-The ChatGPT command **`research <XHS post>`** is a higher-level *workflow*, not an alias for this single WebHelm Action. It should use `xhs research` for signed-in page metadata, **post正文**, comment count, collection/like totals, and visible comment replies, then inspect actual video media and invoke **Work Node** STT/Whisper for the video audio as a separate processing step. Do not describe UI captions or webpage text as STT. The browser research part remains read-only; with `download_media:true` it may
+The ChatGPT command **`research <XHS post>`** is a higher-level *workflow*, not an alias for this single WebHelm Action. It should use `xhs research` for signed-in page metadata, **post正文**, comment count, collection/like totals, and visible comment replies, then hand verified media to the Neo Research Agent for **Markcut Vision** using the built-in prototype profile (local STT on Worknode). Do not describe UI captions or webpage text as STT. The browser research part remains read-only; with `download_media:true` it may
 save verified media using an ordinary HTTPS request to XHS CDN. It does not
 post or react. Without that opt-in it **does not transcribe audio** or save videos; its `media` field identifies a playable XHS video (when visible), duration if available, and `stt.status=not_transcribed` with next-step guidance. When the calling workflow can securely transfer the authorized video source to Work Node, it can explicitly request `include_media_url:true` (the result then contains a potentially signed, time-limited media URL: keep it private, never commit it or log it). The end-to-end ChatGPT response should combine observed post metadata, video/audio transcript with timestamps, frames/scene cues where obtained, and uncertainties; do not claim an STT transcript until actually produced.
 
@@ -116,35 +115,21 @@ source. Metadata `status:complete` is not evidence of a download or STT.
 The Action does not activate background tabs, bypass player restrictions,
 or retrieve hidden media URLs.
 
-Once authorized media is available, invoke the Worknode-only media-processing
-workflow on the Worknode's installed Action checkout:
+Once authorized media is available, transfer independent working copies to the
+authorized inference host and invoke Markcut Vision (local STT on Worknode):
 
 ```sh
-python3 ~/.local/webhelm/platforms/xhs/scripts/research-media.py \
-  --input /absolute/path/to/authorized-video.mp4 \
-  --output-dir /private/tmp/xhs-study-result \
-  --model tiny --language zh
+markcut vision ./media --profile prototype --vtt-sample-interval 60 \
+  --instruct "Describe observable teaching demonstrations and spoken content"
 ```
 
-For an explicitly authorized direct HTTPS media file, use
-`--url-file /private/path/to/authorized-url.txt` instead. This downloads
-a complete media response from the XHS CDN using ordinary HTTPS, with
-no yt-dlp dependency, no credential extraction, no redirect following,
-and no attempt to resolve a blob URL or bypass player restrictions.
-Post-page URLs are not direct media files.
+Read the resulting metadata and referenced WebVTT as research evidence.
+No XHS-specific media interpretation, transcription or Python script is
+needed. Separate tracks are not automatically acquired; if no complete
+audio-bearing media candidate is available, report the acquisition blocker.
+Do not upload third-party media to inference providers without source-specific
+authorization.
 
-For separate authorized video and audio tracks, use
-`--video /path/to/video.m4s --audio /path/to/audio.m4a` (or the respective
-`--video-url-file` and `--audio-url-file` inputs for direct media).
-The inputs must be independently probeable media tracks with matching
-durations, not incomplete arbitrary fragments. FFmpeg combines them
-without re-encoding; ffprobe verifies the merged media before Whisper.
-
-The script extracts mono 16 kHz PCM audio and produces a timestamped
-`audio.json` and validated `receipt.json` in a new private directory
-outside source Git. No raw source media or private URLs are committed.
-The browser must first expose an authorized downloadable source; if only
-an unready blob player is present, source acquisition remains blocked.
 ### Network Monitor research boundary
 
 WebHelm 1.0.56 allows a reviewed local `network_monitor` user helper to read
@@ -167,10 +152,6 @@ can be downloaded. For source acquisition, use the platform's authorized save
 flow, or a legitimate media file supplied independently; otherwise mark
 `source_unavailable` and continue with metadata-only research.
 
-Offline verification in the isolated XHS research branch includes Python
-unit tests for direct-file validation and real FFmpeg tests using **generated**
-MP4, silent video and separated audio/video tracks. These establish the
-processing path but not an XHS site download, and they do not run STT.
-
-Use a higher-quality model for actual research when needed, and inspect
-source frames separately before drawing editing conclusions.
+Offline JavaScript tests exercise HTTPS response validation, bounded streaming,
+FFmpeg-generated media, silent-video rejection and receipt reuse. Real site
+downloads are verified separately; this Action never runs STT.

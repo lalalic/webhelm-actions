@@ -2,7 +2,7 @@
  * HTTPS CDN downloads. Never posts, follows, reacts, reads credentials, or
  * serializes signed media URLs. Every note is identity-verified. */
 import { sleep } from '../../_action_helpers.mjs';
-import {readNoteMedia,mediaCandidates,downloadNoteMedia} from './_research_media.mjs';
+import {readNoteMedia,mediaCandidates,downloadNoteMedia} from './_research_download.mjs';
 import {learningFocus,studyEvidence,rankStudyCards,studyOverview} from './_research_study.mjs';
 
 const XHS = 'https://www.xiaohongshu.com';

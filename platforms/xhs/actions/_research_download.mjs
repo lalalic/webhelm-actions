@@ -1,18 +1,18 @@
 /** Private, opt-in XHS research media resolver and downloader.
  * No browser CDP, request interception, cookies or credentials. URL data is
- * passed via stdin to a bounded downloader and never returned to callers.
+ * kept in memory during bounded HTTPS download and never logged.
  */
-import {spawn,execFile} from 'node:child_process';
+import {execFile} from 'node:child_process';
+import {Readable,Transform} from 'node:stream';
+import {pipeline} from 'node:stream/promises';
 import {promisify} from 'node:util';
 import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import {promises as fsp} from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import {fileURLToPath} from 'node:url';
 
 const execFileAsync=promisify(execFile);
-const MEDIA_SCRIPT = fileURLToPath(new URL('../scripts/research-media.py', import.meta.url));
 const ID = /^[a-f0-9]{24}$/i;
 const DEFAULT_ROOT = path.join(os.homedir(),'Downloads','XHS-Research');
 export function safeMediaUrl(raw) {
@@ -24,7 +24,6 @@ export function safeMediaUrl(raw) {
   url.protocol='https:';url.port='';
   return url.href;
 }
-function unique(items){return [...new Set(items.filter(Boolean))];}
 function origins(video){
   const key=video?.consumer?.originVideoKey;
   if(typeof key!=='string'||!key||key.length>1024)return [];
@@ -36,7 +35,7 @@ function origins(video){
 export function mediaCandidates(video={}) {
   if(!video||typeof video!=='object'||Array.isArray(video))return [];
   const raw=[];
-  for(const url of origins(video))raw.push({url,quality:'original_key',score:Infinity});
+  for(const url of origins(video))raw.push({url,quality:'original_key',audioRank:1,pixels:Infinity,bit:Infinity,backup:0});
   const roots=[video,video.media];
   if(video.mediaV2){
     let v=video.mediaV2;
@@ -52,13 +51,17 @@ export function mediaCandidates(video={}) {
       for(const entry of group.slice(0,15)){
         if(!entry||typeof entry!=='object')continue;
         const w=Number(entry.width)||0,h=Number(entry.height)||0,bit=Number(entry.videoBitrate)||0;
-        const score=Math.max(0,Math.min(w*h,100_000_000))*1000+Math.max(0,Math.min(bit,1_000_000_000));
-        for(const url of [entry.masterUrl,...(Array.isArray(entry.backupUrls)?entry.backupUrls.slice(0,5):[])])
-          raw.push({url,quality:'web_stream',score});
+        const audioBitrate=entry.audioBitrate==null?null:Number(entry.audioBitrate);
+        const audioRank=audioBitrate>0?0:audioBitrate===0?2:1;
+        const pixels=w>0&&h>0?w*h:Infinity;
+        const urls=[entry.masterUrl,...(Array.isArray(entry.backupUrls)?entry.backupUrls.slice(0,5):[])];
+        urls.forEach((url,backup)=>raw.push({url,quality:'web_stream',audioRank,pixels,bit:bit||Infinity,backup}));
       }
     }
   }
-  raw.sort((a,b)=>b.score-a.score);
+  // Research is speech-first, not archival video acquisition. Try distinct
+  // master renditions before redundant backup URLs within each audio class.
+  raw.sort((a,b)=>a.audioRank-b.audioRank || a.backup-b.backup || a.pixels-b.pixels || a.bit-b.bit);
   const seen=new Set(), result=[];
   for(const item of raw){
     const url=safeMediaUrl(item.url);
@@ -99,28 +102,48 @@ export function resolveStudyRoot(folder){
   }
   return full;
 }
-async function runPython(url,folder,maxBytes,timeoutMs){
-  const args=[MEDIA_SCRIPT,'--url-stdin','--download-only','--output-dir',folder,
-    '--max-bytes',String(maxBytes)];
-  return new Promise((resolve,reject)=>{
-    const child=spawn('python3',args,{stdio:['pipe','pipe','pipe'],env:{...process.env,PYTHONDONTWRITEBYTECODE:'1'}});
-    let stdout='',stderr='',done=false;
-    let timedOut=false;
-    const timer=setTimeout(()=>{timedOut=true;child.kill('SIGTERM');},timeoutMs);
-    child.stdout.on('data',buf=>{stdout+=buf.toString().slice(0,4000);});
-    child.stderr.on('data',buf=>{stderr+=buf.toString().slice(0,4000);});
-    child.once('error',err=>{if(!done){done=true;clearTimeout(timer);reject(Error('media downloader unavailable: '+err.code));}});
-    child.once('close',code=>{
-      clearTimeout(timer);
-      if(done)return;done=true;
-      if(timedOut){reject(Error('media download timeout'));return;}
-      if(code!==0){
-        const error=stderr.match(/"reason"\s*:\s*"([^"\n]{1,160})"/);
-        reject(Error('media download failed: '+(error?.[1]||'provider response invalid')));
-      }else try{resolve(JSON.parse(stdout.trim().split('\n').at(-1)))}catch{reject(Error('invalid downloader receipt'))}
-    });
-    child.stdin.on('error',()=>{});child.stdin.end(url+'\n');
-  });
+// Keep the signed URL private; errors must not contain URL or provider bodies.
+// fetchImpl is a module-level test seam, never an Action config option.
+export async function downloadMediaFile(url,file,maxBytes,timeoutMs,fetchImpl=fetch){
+  if(safeMediaUrl(url)!==url || !url.startsWith('https://'))throw Error('download: invalid media URL');
+  const part=file+'.part';
+  const signal=AbortSignal.timeout(timeoutMs);
+  let response,bytes=0,owned=false;
+  try{
+    response=await fetchImpl(url,{redirect:'manual',signal,headers:{Accept:'video/*, audio/*, application/octet-stream','Accept-Encoding':'identity'}});
+    if(response.status!==200 || response.headers.has('content-range'))throw Error('download: expected complete media response');
+    const type=(response.headers.get('content-type')||'').split(';')[0].trim().toLowerCase();
+    if(!type.startsWith('video/')&&!type.startsWith('audio/')&&type!=='application/octet-stream')throw Error('download: response is not a media file');
+    const encoding=response.headers.get('content-encoding');
+    if(encoding && encoding.toLowerCase()!=='identity')throw Error('download: unexpected content encoding');
+    const length=response.headers.get('content-length');
+    const expected=length===null?null:Number(length);
+    if(expected!==null && (!/^\d+$/.test(length)||!Number.isSafeInteger(expected)||expected<=0))throw Error('download: invalid content length');
+    if(expected!==null && expected>maxBytes)throw Error('download: file too large');
+    if(!response.body)throw Error('download: empty response');
+    const handle=await fsp.open(part,'wx',0o600);
+    owned=true;
+    const counter=new Transform({transform(chunk,_,done){
+      bytes+=chunk.length;
+      done(bytes>maxBytes?Error('download: file too large'):null,chunk);
+    }});
+    try{
+      await pipeline(Readable.fromWeb(response.body),counter,handle.createWriteStream(),{signal});
+    }finally{await handle.close();}
+    if(!bytes)throw Error('download: empty response');
+    if(expected!==null && expected!==bytes)throw Error('download: incomplete response');
+    await fsp.rename(part,file);
+    return bytes;
+  }catch(error){
+    if(signal.aborted)throw Error('download: timeout');
+    const safeReasons=['download: expected complete media response','download: response is not a media file',
+      'download: unexpected content encoding','download: invalid content length','download: file too large',
+      'download: empty response','download: incomplete response'];
+    throw Error(safeReasons.includes(error?.message)?error.message:'download: transport or file error');
+  }finally{
+    if(response?.body && !response.body.locked)await response.body.cancel().catch(()=>{});
+    if(owned)await fsp.rm(part,{force:true});
+  }
 }
 async function sha256(file){
   return new Promise((resolve,reject)=>{
@@ -130,16 +153,17 @@ async function sha256(file){
   });
 }
 async function verifyExisting(file){
-  const {stdout}=await execFileAsync('ffprobe',['-v','error','-show_entries',
-    'format=duration:stream=codec_type','-of','json',file],{timeout:15000,maxBuffer:200000});
-  const data=JSON.parse(stdout);
+  let stdout;
+  try{({stdout}=await execFileAsync('ffprobe',['-v','error','-show_entries',
+    'format=duration:stream=codec_type','-of','json',file],{timeout:15000,maxBuffer:200000}));}catch{throw Error('media verification failed');}
+  let data;try{data=JSON.parse(stdout)}catch{throw Error('media verification failed');}
   const duration=Number(data.format?.duration);
   if(!Number.isFinite(duration)||duration<=0||!data.streams?.some(s=>s.codec_type==='video'))
     throw Error('existing media has no valid video stream');
   return {duration_seconds:Math.round(duration*1000)/1000,
     audio_stream:data.streams.some(s=>s.codec_type==='audio')};
 }
-export async function downloadNoteMedia({note_id,video,output_dir,max_media_mb=250,download_timeout_ms=45000}={}){
+export async function downloadNoteMedia({note_id,video,output_dir,max_media_mb=250,download_timeout_ms=45000}={}, {fetchImpl=fetch}={}){
   if(!ID.test(note_id||''))throw TypeError('note_id must be a 24-char ID');
   if(!Number.isInteger(max_media_mb)||max_media_mb<1||max_media_mb>1024)throw TypeError('max_media_mb out of range');
   if(!Number.isInteger(download_timeout_ms)||download_timeout_ms<1000||download_timeout_ms>180000)throw TypeError('download_timeout_ms out of range');
@@ -151,16 +175,20 @@ export async function downloadNoteMedia({note_id,video,output_dir,max_media_mb=2
   if(fs.existsSync(folder)){
     const receiptPath=path.join(folder,'receipt.json');
     try{
+      if(!(await fsp.lstat(folder)).isDirectory() || !(await fsp.lstat(receiptPath)).isFile())throw Error('untrusted receipt path');
       const receipt=JSON.parse(await fsp.readFile(receiptPath,'utf8'));
       if(receipt.file!=='media.mp4')throw Error('unexpected reused filename');
       const file=path.join(folder,'media.mp4');
-      if((await fsp.lstat(file)).isSymbolicLink())throw Error('symlinked media not accepted');
+      if(!(await fsp.lstat(file)).isFile())throw Error('nonregular media not accepted');
       const stat=await fsp.stat(file);
       if(receipt.status==='complete'&&receipt.video_stream===true && stat.size===receipt.bytes && stat.size>0){
         const info=await verifyExisting(file);
+        const digest=await sha256(file);
+        if(receipt.sha256 && receipt.sha256!==digest)throw Error('receipt digest mismatch');
+        if(!info.audio_stream)return {...base,status:'failed',reason:'existing_media_missing_audio_use_new_output_dir'};
         await fsp.chmod(file,0o600);
         await fsp.chmod(receiptPath,0o600);
-        return {...base,status:'reused',file_path:file,bytes:stat.size,sha256:await sha256(file),
+        return {...base,status:'reused',file_path:file,bytes:stat.size,sha256:digest,
           ...info};
       }
     }catch{}
@@ -172,15 +200,21 @@ export async function downloadNoteMedia({note_id,video,output_dir,max_media_mb=2
     const temp=await fsp.mkdtemp(path.join(root,`.xhs-${note_id}-`));
     try{
       const output=path.join(temp,'data');
-      const receipt=await runPython(candidate.url,output,max_media_mb*1048576,download_timeout_ms);
-      if(receipt.status!=='complete'||receipt.video_stream!==true||receipt.bytes<=0)throw Error('media verification failed');
+      await fsp.mkdir(output,{mode:0o700});
+      const stagedFile=path.join(output,'media.mp4');
+      const bytes=await downloadMediaFile(candidate.url,stagedFile,max_media_mb*1048576,download_timeout_ms,fetchImpl);
+      const info=await verifyExisting(stagedFile);
+      if(!info.audio_stream)throw Error('media_missing_audio');
+      const receipt={status:'complete',source:'direct_download',file:'media.mp4',bytes,
+        sha256:await sha256(stagedFile),video_stream:true,...info};
+      await fsp.writeFile(path.join(output,'receipt.json'),JSON.stringify(receipt,null,2)+'\n',{mode:0o600,flag:'wx'});
       if(fs.existsSync(folder))throw Error('concurrent_output_exists');
       await fsp.rename(output,folder);
       const file=path.join(folder,receipt.file||'media.mp4');
       await fsp.chmod(file,0o600);
       await fsp.chmod(path.join(folder,'receipt.json'),0o600);
       return {...base,status:'downloaded',source_kind:candidate.quality,
-        file_path:file,bytes:receipt.bytes,sha256:await sha256(file),
+        file_path:file,bytes:receipt.bytes,sha256:receipt.sha256,
         duration_seconds:receipt.duration_seconds,audio_stream:receipt.audio_stream};
     }catch(error){reason=String(error?.message||'media_download_error').slice(0,180);
       if(reason==='concurrent_output_exists')break;
