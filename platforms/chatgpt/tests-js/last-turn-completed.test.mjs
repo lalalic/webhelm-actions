@@ -55,3 +55,28 @@ test('recap alone does not authorize recovery during ongoing or unknown generati
     assert.equal(await run({helpers,config:{thread_id:thread}}),expected);
   }
 });
+
+function paginated(latest=recap){
+  return {conversation_id:thread,current_node:'latest',messages:[
+    {id:'old',author:{role:'user'}},
+    {id:'old-final',author:{role:'assistant'},channel:'final',status:'finished_successfully',end_turn:true},
+    {id:'user',author:{role:'user'}},
+    {id:'thoughts',author:{role:'assistant'},channel:null,status:'finished_successfully',end_turn:false,
+      content:{content_type:'thoughts'},metadata:{reasoning_status:'is_reasoning'}},
+    {id:'latest',author:{role:'assistant'},...latest}
+  ]};
+}
+test('observed paginated messages-array shape validates current recap, not older final',()=>{
+  assert.equal(lastTurnCompleted(paginated(),thread),true);
+  const d=paginated();d.messages.push({id:'newer',author:{role:'user'}});d.current_node='newer';
+  assert.equal(lastTurnCompleted(d,thread),false);
+  d.current_node='latest';assert.equal(lastTurnCompleted(d,thread),false);
+  assert.equal(lastTurnCompleted(paginated({...recap,status:'in_progress'}),thread),false);
+  const stale=paginated();stale.current_node='old-final';assert.equal(lastTurnCompleted(stale,thread),false);
+});
+test('actual response shape uses generation guard in read-only Action',async()=>{
+  const helpers={wait_for_response:async()=>({status:200,url,json:paginated()}),
+    wait_for_load:async()=>{},js:async()=>({state:'READY',stop_visible:false}),
+    page_info:async()=>({url:'https://chatgpt.com/c/'+thread})};
+  assert.equal(await run({helpers,config:{thread_id:thread}}),true);
+});

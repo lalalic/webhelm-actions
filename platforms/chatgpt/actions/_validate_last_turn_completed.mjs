@@ -7,13 +7,30 @@ export function lastTurnCompleted(conversation,threadId){
   return completionKind(conversation,threadId)!==null;
 }
 
+function messageKind(message){
+  if(message?.author?.role!=='assistant'||message.status!=='finished_successfully')return null;
+  if(message.channel==='final'&&message.end_turn===true)return 'final';
+  if(message.content?.content_type==='reasoning_recap'&&
+    message.metadata?.reasoning_status==='reasoning_ended')return 'reasoning_recap';
+  return null;
+}
+
 export function completionKind(conversation,threadId){
   if(!conversation||typeof conversation!=='object')return null;
   const reported=conversation.conversation_id??conversation.id;
   if(reported!=null&&reported!==threadId)return null;
-  const {mapping,current_node:current}=conversation;
-  if(!mapping||typeof mapping!=='object'||Array.isArray(mapping)||
-     typeof current!=='string'||!current)return null;
+  const {mapping,messages,current_node:current}=conversation;
+  if(typeof current!=='string'||!current)return null;
+  // The current paginated /backend-api/conversations/<id> response
+  // contains the ordered active-branch messages, not a mapping.
+  if(Array.isArray(messages)){
+    const latest=messages.at(-1);
+    if(latest?.id!==current||messages.filter(m=>m?.id===current).length!==1)return null;
+    const kind=messageKind(latest);
+    return kind&&messages.slice(0,-1).some(m=>m?.author?.role==='user')?kind:null;
+  }
+  // Legacy mapping response: walk the current node's parent chain.
+  if(!mapping||typeof mapping!=='object'||Array.isArray(mapping))return null;
   const seen=new Set();
   let id=current,kind=null;
   while(typeof id==='string'&&id&&!seen.has(id)){
@@ -22,14 +39,9 @@ export function completionKind(conversation,threadId){
     const node=mapping[id],message=node?.message;
     if(!node||typeof node!=='object')return null;
     if(message?.author?.role==='user')return kind;
-    // Only the newest assistant node can prove that this turn ended. Never
-    // walk past a newer assistant/tool message to accept an older final.
     if(seen.size===1){
-      if(message?.author?.role!=='assistant'||message.status!=='finished_successfully')return null;
-      if(message.channel==='final'&&message.end_turn===true)kind='final';
-      else if(message.content?.content_type==='reasoning_recap'&&
-        message.metadata?.reasoning_status==='reasoning_ended')kind='reasoning_recap';
-      else return null;
+      kind=messageKind(message);
+      if(!kind)return null;
     }
     id=node.parent;
   }
