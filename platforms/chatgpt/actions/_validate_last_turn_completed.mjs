@@ -1,26 +1,46 @@
-// Recovery-only completion gate: check the last turn's response Copy control.
+// Recovery-only gate. The active branch's latest user turn must have a
+// terminal assistant final message, even if its text is empty/tool-only.
 import { sameChatGPTThreadRoute, targetUrl } from './_action-common.mjs';
 
-export const LAST_TURN_COPY_JS = `(() => {
-  const conversation = document.querySelector('[aria-label="Conversation"]');
-  const last = [...(conversation?.querySelectorAll('[data-content-search-turn-key]') || [])].at(-1);
-  if (!last) return false;
-  return [...last.querySelectorAll('.turn-action-controls button[aria-label="Copy"], .turn-action-controls button[data-testid="copy-turn-action-button"]')]
-    .some(b => b.getClientRects().length > 0 && getComputedStyle(b).visibility === 'visible');
-})()`;
+export function lastTurnCompleted(conversation,threadId){
+  if(!conversation||typeof conversation!=='object')return false;
+  const reported=conversation.conversation_id??conversation.id;
+  if(reported!=null&&reported!==threadId)return false;
+  const {mapping,current_node:current}=conversation;
+  if(!mapping||typeof mapping!=='object'||Array.isArray(mapping)||
+     typeof current!=='string'||!current)return false;
+  const seen=new Set();
+  let id=current,final=false;
+  while(typeof id==='string'&&id&&!seen.has(id)){
+    seen.add(id);
+    if(!Object.hasOwn(mapping,id))return false;
+    const node=mapping[id],message=node?.message;
+    if(!node||typeof node!=='object')return false;
+    if(message?.author?.role==='user')return final;
+    // Only the newest assistant node can prove that this turn ended. Never
+    // walk past a newer assistant/tool message to accept an older final.
+    if(seen.size===1){
+      if(message?.author?.role!=='assistant'||message.channel!=='final'||
+         message.end_turn!==true||message.status!=='finished_successfully')return false;
+      final=true;
+    }
+    id=node.parent;
+  }
+  return false;
+}
 
-export async function run({ helpers, config = {} }) {
-  const thread_id = String(config.thread_id || '').trim();
-  if (!thread_id) throw Error('thread_id required for completion gate');
-  const expected = targetUrl({ thread_id });
-  await helpers.goto_url(expected);
-  await helpers.wait_for_load();
-  const deadline = Date.now() + 12000;
-  do {
-    const url = (await helpers.page_info()).url;
-    if (sameChatGPTThreadRoute(expected, url) && !new URL(url).search &&
-        await helpers.js(LAST_TURN_COPY_JS)) return true;
-    if (Date.now() >= deadline) return false;
-    await new Promise(resolve => setTimeout(resolve, 250));
-  } while (true);
+export async function run({helpers,config={}}){
+  const thread_id=String(config.thread_id||'').trim();
+  if(!thread_id||!/^[a-zA-Z0-9_-]+$/.test(thread_id))throw Error('valid thread_id required for completion gate');
+  if(typeof helpers.wait_for_response!=='function')return false;
+  const expected=targetUrl({thread_id});
+  const url=new URL('/backend-api/conversations/'+encodeURIComponent(thread_id),'https://chatgpt.com').href;
+  try{
+    const response=await helpers.wait_for_response({url,navigate:expected,timeout_ms:15000});
+    if(!response||response.status!==200)return false;
+    const actual=new URL(response.url);
+    if(actual.origin!==new URL(url).origin||actual.pathname!==new URL(url).pathname)return false;
+    const page=(await helpers.page_info()).url;
+    return sameChatGPTThreadRoute(expected,page)&&!new URL(page).search&&lastTurnCompleted(response.json,thread_id);
+  }catch{return false;}
 }
