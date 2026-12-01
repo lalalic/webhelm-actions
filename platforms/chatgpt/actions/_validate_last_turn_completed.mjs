@@ -1,32 +1,39 @@
 // Recovery-only gate. The active branch's latest user turn must have a
-// terminal assistant final message, even if its text is empty/tool-only.
+// terminal assistant final or reasoning recap message, even without text.
 import { sameChatGPTThreadRoute, targetUrl } from './_action-common.mjs';
+import { PROBE_JS } from '../runtime/chatgpt-probe.mjs';
 
 export function lastTurnCompleted(conversation,threadId){
-  if(!conversation||typeof conversation!=='object')return false;
+  return completionKind(conversation,threadId)!==null;
+}
+
+export function completionKind(conversation,threadId){
+  if(!conversation||typeof conversation!=='object')return null;
   const reported=conversation.conversation_id??conversation.id;
-  if(reported!=null&&reported!==threadId)return false;
+  if(reported!=null&&reported!==threadId)return null;
   const {mapping,current_node:current}=conversation;
   if(!mapping||typeof mapping!=='object'||Array.isArray(mapping)||
-     typeof current!=='string'||!current)return false;
+     typeof current!=='string'||!current)return null;
   const seen=new Set();
-  let id=current,final=false;
+  let id=current,kind=null;
   while(typeof id==='string'&&id&&!seen.has(id)){
     seen.add(id);
-    if(!Object.hasOwn(mapping,id))return false;
+    if(!Object.hasOwn(mapping,id))return null;
     const node=mapping[id],message=node?.message;
-    if(!node||typeof node!=='object')return false;
-    if(message?.author?.role==='user')return final;
+    if(!node||typeof node!=='object')return null;
+    if(message?.author?.role==='user')return kind;
     // Only the newest assistant node can prove that this turn ended. Never
     // walk past a newer assistant/tool message to accept an older final.
     if(seen.size===1){
-      if(message?.author?.role!=='assistant'||message.channel!=='final'||
-         message.end_turn!==true||message.status!=='finished_successfully')return false;
-      final=true;
+      if(message?.author?.role!=='assistant'||message.status!=='finished_successfully')return null;
+      if(message.channel==='final'&&message.end_turn===true)kind='final';
+      else if(message.content?.content_type==='reasoning_recap'&&
+        message.metadata?.reasoning_status==='reasoning_ended')kind='reasoning_recap';
+      else return null;
     }
     id=node.parent;
   }
-  return false;
+  return null;
 }
 
 export async function run({helpers,config={}}){
@@ -41,6 +48,17 @@ export async function run({helpers,config={}}){
     const actual=new URL(response.url);
     if(actual.origin!==new URL(url).origin||actual.pathname!==new URL(url).pathname)return false;
     const page=(await helpers.page_info()).url;
-    return sameChatGPTThreadRoute(expected,page)&&!new URL(page).search&&lastTurnCompleted(response.json,thread_id);
+    if(!sameChatGPTThreadRoute(expected,page)||new URL(page).search)return false;
+    const kind=completionKind(response.json,thread_id);
+    if(kind==='final')return true;
+    if(kind!=='reasoning_recap')return false;
+    // Reasoning may end before the final answer or another tool call. Do
+    // not recover while the page still shows active generation or is not
+    // ready. No Copy button or assistant text is required.
+    await helpers.wait_for_load();
+    const state=await helpers.js(PROBE_JS);
+    const observed=(await helpers.page_info()).url;
+    return sameChatGPTThreadRoute(expected,observed)&&!new URL(observed).search&&
+      state?.state==='READY'&&state.stop_visible===false;
   }catch{return false;}
 }

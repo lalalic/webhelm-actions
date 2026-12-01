@@ -36,3 +36,22 @@ test('action arms observer before plain thread navigation, uses no DOM or prompt
   assert.equal(await run({helpers:{...helpers,wait_for_response:async()=>null},config:{thread_id:thread}}),false);
   assert.equal(await run({helpers:{},config:{thread_id:thread}}),false);
 });
+
+const recap={channel:null,end_turn:false,status:'finished_successfully',
+  content:{content_type:'reasoning_recap',content:'Worked for 10m 45s'},
+  metadata:{reasoning_status:'reasoning_ended',finished_duration_sec:645}};
+test('model-service reasoning recap is eligible without final text or end_turn',()=>{
+  assert.equal(lastTurnCompleted(fixture({final:recap}),thread),true);
+  assert.equal(lastTurnCompleted(fixture({final:{...recap,metadata:{reasoning_status:'reasoning_started'}}}),thread),false);
+  assert.equal(lastTurnCompleted(fixture({final:{...recap,status:'in_progress'}}),thread),false);
+  assert.equal(lastTurnCompleted(fixture({final:recap,current:'newer'}),thread),false);
+});
+test('recap alone does not authorize recovery during ongoing or unknown generation',async()=>{
+  for(const [state,expected] of [[{state:'READY',stop_visible:false},true],
+    [{state:'RUNNING',stop_visible:true},false],[{state:'NOT_READY',stop_visible:false},false],
+    [{state:'BLOCKED'},false],[null,false]]){
+    const helpers={wait_for_response:async()=>({status:200,url,json:fixture({final:recap})}),
+      wait_for_load:async()=>{},js:async()=>state,page_info:async()=>({url:'https://chatgpt.com/c/'+thread})};
+    assert.equal(await run({helpers,config:{thread_id:thread}}),expected);
+  }
+});
