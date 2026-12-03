@@ -47,8 +47,12 @@ export async function run({helpers,config={}}){
   await helpers.wait_for_load();
   if(new URL((await helpers.page_info()).url).origin!==ORIGIN)
     throw Error('ChatGPT landing page unavailable');
-  const rows=await helpers.js(RECENTS_JS);
-  const ids=candidateIds(rows);
+  let ids=candidateIds(await helpers.js(RECENTS_JS));
+  // A freshly loaded sidebar may hydrate asynchronously.
+  if(!ids.length&&typeof helpers.wait==='function'){
+    await helpers.wait(1);
+    ids=candidateIds(await helpers.js(RECENTS_JS));
+  }
   if(!ids.length)return {status:'unavailable',thread_id:null,checked:0,reason:'recents_unavailable'};
   const matches=[];
   let checked=0,unavailable=0;
@@ -58,7 +62,9 @@ export async function run({helpers,config={}}){
     try{
       const observed=await helpers.wait_for_response({url,navigate,timeout_ms:8000});
       const actual=new URL((await helpers.page_info()).url);
-      if(observed?.status!==200||observed.url!==url||actual.origin!==ORIGIN||
+      const responseUrl=new URL(observed?.url||'about:blank');
+      if(observed?.status!==200||responseUrl.origin!==ORIGIN||
+        responseUrl.pathname!==new URL(url).pathname||actual.origin!==ORIGIN||
         actual.pathname!=='/c/'+id||observed.json?.conversation_id!==id||
         !Array.isArray(observed.json.messages)){
         unavailable++;continue;
@@ -67,13 +73,14 @@ export async function run({helpers,config={}}){
       if(matchesMarker(observed.json,id,marker))matches.push(id);
     }catch{unavailable++;}
   }
-  // A unique marker is not proof if another inspected candidate also matches
-  // or if some candidate could not be examined. Never guess a thread.
+  // Best effort within bounded Recents. An exact fresh marker is positive
+  // evidence even if another row is unavailable; two observed matches
+  // remain ambiguous. Report partial coverage explicitly.
   if(matches.length>1)return {status:'ambiguous',thread_id:null,checked,unavailable};
-  if(matches.length===1&&unavailable===0)return {
+  if(matches.length===1)return {
     status:'identified',thread_id:matches[0],thread_url:ORIGIN+'/c/'+matches[0],
-    verified_by:'tool_call_marker',checked
+    verified_by:'tool_call_marker',checked,unavailable
   };
   return {status:'inconclusive',thread_id:null,checked,unavailable,
-    reason:matches.length?'candidate_verification_incomplete':'marker_not_found_in_visible_recents'};
+    reason:'marker_not_found_in_visible_recents'};
 }

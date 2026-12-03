@@ -129,7 +129,7 @@ Models recovery uses get_thread_state to decide whether to wait, continue, remin
 
 `get_thread_state` accepts `thread_id` and returns `{state,evidence}`.
 It observes the requested thread without sending or clicking. DOM errors are
-checked first, before invoking the network observer. The existing observer
+checked first. If available, WebMCP is attempted with the same thread identity and decisive lifecycle evidence; unsupported, ambiguous or incomplete native results fall back to the existing network observer. The Action name, input and state/evidence contract remain unchanged. The existing observer
 requires its own navigation, so normal pages may load twice; errors are
 checked again after that navigation. It observes the matching conversation JSON directly, validates the latest active
 branch (paginated messages with current_node or legacy mapping), and accepts a
@@ -144,4 +144,4 @@ failures return `unexpected`; never treat this as permission to resend.
 
 ## Caller identity (experimental)
 
-`webhelm chatgpt identify MARKER` matches the exact latest structured Neo tool call in each of the first ten ordinary Recents rows, using observed server conversation responses. It does not send messages or return history. The marker must be a fresh, unique 16–128 character token. Use a standalone Neo shell call with the exact command, or a future Neo chatgpt self call with args.id. Missing, unreadable or ambiguous candidates fail closed. This initial implementation has bounded sidebar coverage; WebMCP recent-history discovery and pending-call visibility still require site acceptance.
+`webhelm chatgpt identify MARKER` matches the exact latest structured Neo tool call in each of the first ten ordinary Recents rows, using observed server conversation responses. It does not send messages or return history. The marker must be a fresh, unique 16–128 character token. Use a standalone Neo shell call with the exact command, or a future Neo chatgpt self call with args.id. Recents scanning is best effort: skip unreadable rows, return a unique exact observed match with checked/unavailable counts, and reject multiple observed matches. No marker match means inconclusive, never a guess. Coverage is bounded to ten ordinary visible Recents; WebMCP does not currently list recent conversations. Pending-call visibility still requires site acceptance.

@@ -18,8 +18,8 @@ test('strict identity matches latest structured shell or self call only',()=>{
 test('recents allow only consistent same-origin UUID rows',()=>{
   assert.deepEqual(candidateIds([row(a),row(a),{...row(b),href:'https://elsewhere.test/c/'+b},{...row(b),key:'wrong'},row(b)]),[a,b]);
 });
-test('action uniquely identifies, rejects ambiguity and unavailable evidence',async()=>{
-  for(const [matchB,unavailable,status] of [[false,false,'identified'],[true,false,'ambiguous'],[false,true,'inconclusive']]){
+test('action identifies exact evidence despite unreadable rows, rejects ambiguity',async()=>{
+  for(const [matchB,unavailable,status] of [[false,false,'identified'],[true,false,'ambiguous'],[false,true,'identified']]){
     let current='https://chatgpt.com/';
     const result=await run({config:{id:marker},helpers:{
       goto_url:async url=>{current=url;},wait_for_load:async()=>{},page_info:async()=>({url:current}),js:async()=>[row(a),row(b)],
@@ -27,10 +27,24 @@ test('action uniquely identifies, rejects ambiguity and unavailable evidence',as
         current=navigate;
         const id=navigate.split('/').at(-1);
         if(id===b&&unavailable)return null;
-        return {status:200,url,json:body(id,id===a||matchB?[user,shell]:[user])};
+        return {status:200,url:url+'?num_turns=10&include_has_versions=true',json:body(id,id===a||matchB?[user,shell]:[user])};
       }
     }});
     assert.equal(result.status,status);
     assert.equal(result.thread_id,status==='identified'?a:null);
+    assert.equal(result.unavailable,unavailable?1:0);
   }
+});
+
+test('no exact marker remains inconclusive even if a recent row is unreadable',async()=>{
+  let current='https://chatgpt.com/';
+  const result=await run({config:{id:marker},helpers:{
+    goto_url:async url=>{current=url;},wait_for_load:async()=>{},page_info:async()=>({url:current}),js:async()=>[row(a),row(b)],
+    wait_for_response:async({url,navigate})=>{
+      current=navigate;
+      if(navigate.endsWith(b))return null;
+      return {status:200,url,json:body(a,[user])};
+    }
+  }});
+  assert.deepEqual(result,{status:'inconclusive',thread_id:null,checked:1,unavailable:1,reason:'marker_not_found_in_visible_recents'});
 });

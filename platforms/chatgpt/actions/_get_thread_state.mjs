@@ -72,6 +72,49 @@ function completionEvidence(message){
   return null;
 }
 
+// WebMCP is optional. Accept only a selected, authenticated, durable
+// conversation and explicit latest-message evidence. A ready composer or
+// an idle phase alone does not prove that the last turn completed.
+export function nativeConversationState(raw,id){
+  let value=raw;
+  if(Array.isArray(raw?.content)){
+    if(raw.content.length!==1||raw.content[0]?.type!=='text')return null;
+    try{value=JSON.parse(raw.content[0].text);}catch{return null;}
+  }
+  if(value?.conversationId!==id||value.authenticated!==true||
+    value.temporaryChat!==false||value.navigationPending!==false||
+    !Array.isArray(value.messages))return null;
+  return value;
+}
+
+async function observeNativeTurn(helpers,id,same){
+  if(typeof helpers.webmcp?.get_conversation_state!=='function')return null;
+  try{
+    const state=nativeConversationState(await helpers.webmcp.get_conversation_state(
+      {},{discovery_ms:500,timeout_ms:1500}),id);
+    if(!state||!await same())return null;
+    const probe=await helpers.js(PROBE_JS);
+    if(!await same())return null;
+    // The native state identifies the selected conversation; the existing
+    // live Stop guard independently establishes ongoing generation.
+    if(state.messages.some(m=>(m?.author?.role??m?.role)==='user')&&probe?.state==='RUNNING'&&probe.stop_visible===true)
+      return {state:'running',evidence:'active_branch_stop_control'};
+    // Only use completion when the provider actually exposes equivalent
+    // terminal fields. Unknown or truncated schemas fall back to network.
+    if(state.messageCount!==state.messages.length)return null;
+    const messages=state.messages;
+    const latest=messages.at(-1);
+    if(!messages.slice(0,-1).some(m=>m?.author?.role==='user'))return null;
+    const kind=completionEvidence(latest);
+    if(latest?.author?.role==='assistant'&&latest.status==='in_progress')
+      return {state:'running',evidence:'active_message_in_progress'};
+    if(kind&&state.operation===null&&state.composer?.pendingSubmit===false&&
+      probe?.state==='READY'&&probe.stop_visible===false)
+      return {state:'completed',evidence:kind};
+    return null;
+  }catch{return null;}
+}
+
 async function observeLatestTurn(helpers,id){
   if(typeof helpers.wait_for_response!=='function')return null;
   const expected=targetUrl({thread_id:id});
@@ -121,6 +164,12 @@ export async function run({helpers,config={}}){
     };
     const first=await errorState();
     if(first)return first;
+    const native=await observeNativeTurn(helpers,id,same);
+    if(native){
+      const next=await errorState();
+      if(next)return next;
+      return native;
+    }
     const observed=await observeLatestTurn(helpers,id);
     await helpers.wait_for_load();
     // Recheck after network navigation: the page may have changed state.

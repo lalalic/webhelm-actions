@@ -89,3 +89,44 @@ test('actual response shape uses generation guard in read-only Action',async()=>
   assert.equal(await state(paginated()),'completed');
   assert.equal(await state(paginated(),{state:'RUNNING',stop_visible:true}),'running');
 });
+
+function nativeState(overrides={}){
+  return {conversationId:thread,authenticated:true,temporaryChat:false,navigationPending:false,
+    phase:'ready',operation:null,composer:{pendingSubmit:false},messageCount:2,messages:[{author:{role:'user'}},{author:{role:'assistant'},channel:'final',end_turn:true,status:'finished_successfully'}],...overrides};
+}
+test('native explicit evidence adapts without changing the Action result contract',async()=>{
+  for(const wrapped of [false,true]){
+    const h=helpersFor(fixture());
+    h.webmcp={get_conversation_state:async()=>wrapped?{content:[{type:'text',text:JSON.stringify(nativeState())}]}:nativeState()};
+    h.wait_for_response=async()=>assert.fail('network should not be needed for decisive native state');
+    assert.deepEqual(await run({helpers:h,config:{thread_id:thread}}),{state:'completed',evidence:'final'});
+  }
+  const h=helpersFor(fixture(),{state:'RUNNING',stop_visible:true});
+  h.webmcp={get_conversation_state:async()=>nativeState({messages:[{role:'user'}],messageCount:1})};
+  h.wait_for_response=async()=>assert.fail('native identity with visible Stop should not reload');
+  assert.deepEqual(await run({helpers:h,config:{thread_id:thread}}),{state:'running',evidence:'active_branch_stop_control'});
+});
+test('unsupported, failed, stale, partial, anonymous and nondecisive native states use old network path',async()=>{
+  for(const value of [null,{},nativeState({conversationId:'wrong'}),nativeState({authenticated:false}),
+    nativeState({navigationPending:true}),nativeState({temporaryChat:true}),nativeState({messageCount:8}),
+    nativeState({operation:{status:'pending'}}),nativeState({composer:{pendingSubmit:true}}),
+    nativeState({messages:[{role:'user'},{role:'assistant'}]})]){
+    const h=helpersFor(fixture());let called=0;
+    h.webmcp={get_conversation_state:async()=>value};
+    const old=h.wait_for_response;h.wait_for_response=async options=>{called++;return old(options);};
+    assert.deepEqual(await run({helpers:h,config:{thread_id:thread}}),{state:'completed',evidence:'final'});
+    assert.equal(called,1);
+  }
+  const h=helpersFor(fixture());h.webmcp={get_conversation_state:async()=>{throw Error('unsupported');}};
+  assert.equal((await run({helpers:h,config:{thread_id:thread}})).state,'completed');
+});
+test('native state cannot override DOM error or a changed tab',async()=>{
+  const h=helpersFor(fixture());
+  h.webmcp={get_conversation_state:async()=>nativeState()};
+  h.js=async source=>source===THREAD_STATE_JS?{state:'rate-limit'}:{state:'READY',stop_visible:false};
+  assert.equal((await run({helpers:h,config:{thread_id:thread}})).state,'rate-limit');
+  const changed=helpersFor(fixture());let current='https://chatgpt.com/c/'+thread;
+  changed.page_info=async()=>({url:current});
+  changed.webmcp={get_conversation_state:async()=>{current='https://chatgpt.com/c/wrong';return nativeState();}};
+  assert.equal((await run({helpers:changed,config:{thread_id:thread}})).state,'unexpected');
+});
