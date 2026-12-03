@@ -1,0 +1,79 @@
+// Identify the caller using an exact, recent, structured tool-call marker.
+// Never match user text, assistant prose, thought content or tool results.
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MARKER=/^[A-Za-z0-9_-]{16,128}$/;
+const ORIGIN='https://chatgpt.com';
+export const RECENTS_JS=`(()=>{const rows=[...document.querySelectorAll('[data-sidebar-chatgpt-conversation-key]')];return rows.map(row=>({key:row.getAttribute('data-sidebar-chatgpt-conversation-key'),href:row.querySelector('a[data-interactive-row-link][href]')?.getAttribute('href')}))})()`;
+
+export function candidateIds(rows){
+  if(!Array.isArray(rows))return [];
+  const ids=new Set();
+  for(const row of rows){
+    try{
+      const url=new URL(row.href,ORIGIN);
+      const id=url.pathname.match(/^\/c\/([^/]+)\/?$/)?.[1];
+      if(url.origin===ORIGIN&&UUID.test(id||'')&&row.key==='chatgpt:conversation:'+id)
+        ids.add(id);
+    }catch{}
+  }
+  return [...ids].slice(0,10);
+}
+export function matchesMarker(conversation,threadId,marker){
+  if(!MARKER.test(marker)||!UUID.test(threadId)||conversation?.conversation_id!==threadId||
+    conversation.is_temporary_chat===true||!Array.isArray(conversation.messages))return false;
+  const messages=conversation.messages;
+  const userIndex=messages.findLastIndex(m=>m?.author?.role==='user');
+  if(userIndex<0)return false;
+  const call=messages.slice(userIndex+1).findLast(m=>m?.author?.role==='assistant'&&
+    m.recipient==='api_tool.call_tool'&&m.content?.content_type==='code');
+  if(!call||typeof call.content.text!=='string'||call.content.text.length>65536)return false;
+  let data;
+  try{data=JSON.parse(call.content.text);}catch{return false;}
+  const path=data?.path;
+  const args=data?.args;
+  if(typeof path!=='string'||!args||typeof args!=='object')return false;
+  if(/^\/neo\/[^/]+\/chatgpt$/.test(path))
+    return args.command==='self'&&args.args?.id===marker;
+  if(/^\/neo\/[^/]+\/shell$/.test(path))
+    return args.command==='exec'&&args.args?.command==='webhelm chatgpt identify '+marker;
+  return false;
+}
+
+export async function run({helpers,config={}}){
+  const marker=config.id;
+  if(typeof marker!=='string'||!MARKER.test(marker))
+    throw Error('identify requires a unique 16–128 character marker (letters, digits, underscores, hyphens)');
+  await helpers.goto_url(ORIGIN+'/');
+  await helpers.wait_for_load();
+  if(new URL((await helpers.page_info()).url).origin!==ORIGIN)
+    throw Error('ChatGPT landing page unavailable');
+  const rows=await helpers.js(RECENTS_JS);
+  const ids=candidateIds(rows);
+  if(!ids.length)return {status:'unavailable',thread_id:null,checked:0,reason:'recents_unavailable'};
+  const matches=[];
+  let checked=0,unavailable=0;
+  for(const id of ids){
+    const url=ORIGIN+'/backend-api/conversations/'+id;
+    const navigate=ORIGIN+'/c/'+id;
+    try{
+      const observed=await helpers.wait_for_response({url,navigate,timeout_ms:8000});
+      const actual=new URL((await helpers.page_info()).url);
+      if(observed?.status!==200||observed.url!==url||actual.origin!==ORIGIN||
+        actual.pathname!=='/c/'+id||observed.json?.conversation_id!==id||
+        !Array.isArray(observed.json.messages)){
+        unavailable++;continue;
+      }
+      checked++;
+      if(matchesMarker(observed.json,id,marker))matches.push(id);
+    }catch{unavailable++;}
+  }
+  // A unique marker is not proof if another inspected candidate also matches
+  // or if some candidate could not be examined. Never guess a thread.
+  if(matches.length>1)return {status:'ambiguous',thread_id:null,checked,unavailable};
+  if(matches.length===1&&unavailable===0)return {
+    status:'identified',thread_id:matches[0],thread_url:ORIGIN+'/c/'+matches[0],
+    verified_by:'tool_call_marker',checked
+  };
+  return {status:'inconclusive',thread_id:null,checked,unavailable,
+    reason:matches.length?'candidate_verification_incomplete':'marker_not_found_in_visible_recents'};
+}

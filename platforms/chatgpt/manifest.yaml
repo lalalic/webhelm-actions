@@ -2,6 +2,7 @@ platform: chatgpt
 status: migrated_unverified
 last_verified: null
 actions:
+  identify: "actions/_identify.mjs"
   validate: "actions/_validate.mjs"
   submit-thread: "actions/_submit_thread.mjs"
   temporary-submit: "actions/_temporary_submit.mjs"

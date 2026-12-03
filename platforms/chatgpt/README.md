@@ -141,3 +141,7 @@ DOM error controls classify `timeout` (response error with Retry),
 `maximum` (length error with Start new chat), and `rate-limit` (explicit temporary conversation loading limit with Try again). Errors take precedence.
 Generic loading failures are unexpected. Disabled error controls count. Unrecognized localized states and observation
 failures return `unexpected`; never treat this as permission to resend.
+
+## Caller identity (experimental)
+
+`webhelm chatgpt identify MARKER` matches the exact latest structured Neo tool call in each of the first ten ordinary Recents rows, using observed server conversation responses. It does not send messages or return history. The marker must be a fresh, unique 16–128 character token. Use a standalone Neo shell call with the exact command, or a future Neo chatgpt self call with args.id. Missing, unreadable or ambiguous candidates fail closed. This initial implementation has bounded sidebar coverage; WebMCP recent-history discovery and pending-call visibility still require site acceptance.
