@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {RECENTS_JS,candidateIds,matchesMarker,run} from '../actions/_identify.mjs';
+import {RECENTS_JS,candidateIds,candidatePlan,matchesMarker,run} from '../actions/_identify.mjs';
 const marker='4e817d1d-d7c9-44f2-a892-2631de1b03e9';
 const a='12345678-abcd-4321-9876-0123456789ab',b='98765432-abcd-4321-9876-0123456789ab';
 const row=id=>({key:'chatgpt:conversation:'+id,href:'/c/'+id});
@@ -22,7 +22,8 @@ test('both sidebar sections discover keyed links, including pinned-only conversa
   const create=(key,href,pinned)=>({
     hasAttribute(name){return pinned&&name==='data-pinned-content-tab-drop-key';},
     getAttribute(name){return name===(pinned?'data-pinned-content-tab-drop-key':'data-sidebar-chatgpt-conversation-key')?key:null;},
-    querySelector(selector){assert.equal(selector,'a[data-interactive-row-link][href]');return {getAttribute:()=>href};}
+    querySelector(selector){assert.equal(selector,'a[data-interactive-row-link][href]');return {getAttribute:()=>href};},
+    matches(){return false;},querySelectorAll(){return [];}
   });
   const doc={querySelectorAll(selector){
     assert.equal(selector,'[data-pinned-content-tab-drop-key],[data-sidebar-chatgpt-conversation-key]');
@@ -83,4 +84,49 @@ test('no exact marker remains inconclusive even if a recent row is unreadable',a
     }
   }});
   assert.deepEqual(result,{status:'inconclusive',thread_id:null,checked:1,unavailable:1,reason:'marker_not_found_in_visible_recents'});
+});
+
+test('loading candidates take priority across both sidebar sections and before caps',()=>{
+  const ids=Array.from({length:12},(_,i)=>'12345678-abcd-4321-9876-'+String(i).padStart(12,'0'));
+  const rows=ids.map(id=>({...row(id),section:'pinned'}));
+  rows.at(-1).loading=true;
+  rows.push({...row(b),section:'recent',loading:true});
+  rows.push({...row(ids[0]),section:'recent',loading:true});
+  rows.push({...row(a),section:'pinned',loading:true,key:'wrong'});
+  const plan=candidatePlan(rows);
+  assert.deepEqual(plan.running,[ids[0],ids[11],b]);
+  assert.equal(plan.fallback.length,8);
+  assert.equal(new Set(candidateIds(rows)).size,11);
+});
+test('visible explicit progress indicator is a hint, hidden spinner is ignored',()=>{
+  const mk=(visible)=>({hasAttribute:()=>false,getAttribute:()=>row(a).key,matches:()=>false,
+    querySelector:()=>({getAttribute:()=>row(a).href}),
+    querySelectorAll:()=>[{getClientRects:()=>visible?[{}]:[]}]});
+  const evaluate=Function('document','getComputedStyle','return '+RECENTS_JS);
+  const result=evaluate({querySelectorAll:()=>[mk(true),mk(false)]},()=>({visibility:'visible'}));
+  assert.deepEqual(result.map(x=>x.loading),[true,false]);
+});
+test('running tier matches first and only falls back when no exact marker exists',async()=>{
+  const c='98765432-abcd-4321-9876-0123456789ac';
+  for(const [matching,expected,order] of [
+    [[b],'identified',[b,c]],
+    [[b,c],'ambiguous',[b,c]],
+    [[a],'identified',[b,c,a]],
+    [[], 'inconclusive',[b,c,a]]
+  ]){
+    let current='https://chatgpt.com/';
+    const visited=[];
+    const receipt=await run({config:{id:marker},helpers:{
+      goto_url:async url=>{current=url;},wait_for_load:async()=>{},page_info:async()=>({url:current}),
+      js:async()=>[{...row(a),section:'pinned'},{...row(b),section:'recent',loading:true},{...row(c),section:'recent',loading:true}],
+      wait_for_response:async({url,navigate})=>{
+        current=navigate;const id=navigate.split('/').at(-1);visited.push(id);
+        return {status:200,url,json:body(id,matching.includes(id)?[user,shell]:[user])};
+      }
+    }});
+    assert.deepEqual(visited,order);
+    assert.equal(receipt.status,expected);
+    if(expected==='identified')assert.equal(receipt.thread_id,matching[0]);
+    if(order.length===2)assert.equal(receipt.unchecked,1);
+  }
 });
