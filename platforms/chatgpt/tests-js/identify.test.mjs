@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {candidateIds,matchesMarker,run} from '../actions/_identify.mjs';
+import {RECENTS_JS,candidateIds,matchesMarker,run} from '../actions/_identify.mjs';
 const marker='4e817d1d-d7c9-44f2-a892-2631de1b03e9';
 const a='12345678-abcd-4321-9876-0123456789ab',b='98765432-abcd-4321-9876-0123456789ab';
 const row=id=>({key:'chatgpt:conversation:'+id,href:'/c/'+id});
@@ -17,6 +17,42 @@ test('strict identity matches latest structured shell or self call only',()=>{
 });
 test('recents allow only consistent same-origin UUID rows',()=>{
   assert.deepEqual(candidateIds([row(a),row(a),{...row(b),href:'https://elsewhere.test/c/'+b},{...row(b),key:'wrong'},row(b)]),[a,b]);
+});
+test('both sidebar sections discover keyed links, including pinned-only conversations',()=>{
+  const create=(key,href,pinned)=>({
+    hasAttribute(name){return pinned&&name==='data-pinned-content-tab-drop-key';},
+    getAttribute(name){return name===(pinned?'data-pinned-content-tab-drop-key':'data-sidebar-chatgpt-conversation-key')?key:null;},
+    querySelector(selector){assert.equal(selector,'a[data-interactive-row-link][href]');return {getAttribute:()=>href};}
+  });
+  const doc={querySelectorAll(selector){
+    assert.equal(selector,'[data-pinned-content-tab-drop-key],[data-sidebar-chatgpt-conversation-key]');
+    return [create(row(a).key,row(a).href,false),create(row(b).key,row(b).href,true)];
+  }};
+  const rows=Function('document','return '+RECENTS_JS)(doc);
+  assert.deepEqual(rows.map(r=>r.section),['recent','pinned']);
+  assert.deepEqual(candidateIds(rows),[b,a]);
+});
+test('pinned and recent bounds are independent, deduplicated, and key-validated',()=>{
+  const ids=Array.from({length:23},(_,i)=>'12345678-abcd-4321-9876-'+String(i).padStart(12,'0'));
+  const pinned=ids.slice(0,11).map(id=>({...row(id),section:'pinned'}));
+  const recent=[...ids.slice(0,2),...ids.slice(11)].map(id=>({...row(id),section:'recent'}));
+  const input=[...recent,{...row(b),section:'pinned',key:'wrong'},...pinned];
+  assert.deepEqual(candidateIds(input),[...ids.slice(0,10),...ids.slice(11,21)]);
+});
+test('pinned-only marker is identified from the network receipt',async()=>{
+  let current='https://chatgpt.com/';
+  const result=await run({config:{id:marker},helpers:{
+    goto_url:async url=>{current=url;},wait_for_load:async()=>{},page_info:async()=>({url:current}),
+    js:async()=>[{...row(b),section:'pinned'},{...row(a),section:'recent'}],
+    wait_for_response:async({url,navigate})=>{
+      current=navigate;
+      const id=navigate.split('/').at(-1);
+      return {status:200,url,json:body(id,id===b?[user,shell]:[user])};
+    }
+  }});
+  assert.equal(result.status,'identified');
+  assert.equal(result.thread_id,b);
+  assert.equal(result.checked,2);
 });
 test('action identifies exact evidence despite unreadable rows, rejects ambiguity',async()=>{
   for(const [matchB,unavailable,status] of [[false,false,'identified'],[true,false,'ambiguous'],[false,true,'identified']]){

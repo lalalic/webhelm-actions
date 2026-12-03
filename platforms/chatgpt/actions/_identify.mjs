@@ -3,20 +3,26 @@
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MARKER=/^[A-Za-z0-9_-]{16,128}$/;
 const ORIGIN='https://chatgpt.com';
-export const RECENTS_JS=`(()=>{const rows=[...document.querySelectorAll('[data-sidebar-chatgpt-conversation-key]')];return rows.map(row=>({key:row.getAttribute('data-sidebar-chatgpt-conversation-key'),href:row.querySelector('a[data-interactive-row-link][href]')?.getAttribute('href')}))})()`;
+// Both sidebar sections use a conversation key plus the same verified row
+// link, but Pinned uses a different attribute from Recents.
+export const RECENTS_JS=`(()=>{const rows=[...document.querySelectorAll('[data-pinned-content-tab-drop-key],[data-sidebar-chatgpt-conversation-key]')];return rows.map(row=>({section:row.hasAttribute('data-pinned-content-tab-drop-key')?'pinned':'recent',key:row.getAttribute('data-pinned-content-tab-drop-key')??row.getAttribute('data-sidebar-chatgpt-conversation-key'),href:row.querySelector('a[data-interactive-row-link][href]')?.getAttribute('href')}))})()`;
 
 export function candidateIds(rows){
   if(!Array.isArray(rows))return [];
-  const ids=new Set();
+  const pinned=new Set(),recent=new Set();
   for(const row of rows){
     try{
       const url=new URL(row.href,ORIGIN);
       const id=url.pathname.match(/^\/c\/([^/]+)\/?$/)?.[1];
-      if(url.origin===ORIGIN&&UUID.test(id||'')&&row.key==='chatgpt:conversation:'+id)
-        ids.add(id);
+      if(url.origin!==ORIGIN||!UUID.test(id||'')||row.key!=='chatgpt:conversation:'+id)continue;
+      if(row.section==='pinned')pinned.add(id);
+      else if(row.section==='recent'||row.section===undefined)recent.add(id);
     }catch{}
   }
-  return [...ids].slice(0,10);
+  const selected=[...pinned].slice(0,10);
+  const seen=new Set(selected);
+  for(const id of [...recent].filter(id=>!seen.has(id)).slice(0,10))selected.push(id);
+  return selected;
 }
 export function matchesMarker(conversation,threadId,marker){
   if(!MARKER.test(marker)||!UUID.test(threadId)||conversation?.conversation_id!==threadId||
@@ -73,7 +79,7 @@ export async function run({helpers,config={}}){
       if(matchesMarker(observed.json,id,marker))matches.push(id);
     }catch{unavailable++;}
   }
-  // Best effort within bounded Recents. An exact fresh marker is positive
+  // Best effort within bounded Pinned and Recents. An exact fresh marker is positive
   // evidence even if another row is unavailable; two observed matches
   // remain ambiguous. Report partial coverage explicitly.
   if(matches.length>1)return {status:'ambiguous',thread_id:null,checked,unavailable};
