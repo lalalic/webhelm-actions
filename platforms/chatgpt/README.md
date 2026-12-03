@@ -55,9 +55,7 @@ Destructive controls (`Disconnect`, `Uninstall`, `Delete app`) are intentionally
 Browser Workspace owns the ChatGPT UI mechanics for orchestrator lifecycle handoff.
 
 - `new-turn`: given stable `project_id`, `thread_id` and `message` (or attachments), submit to the same conversation. **Without a caller Session**, `webhelm platform run chatgpt new-turn --config turn.json` enqueues through `queues/new-turn.mjs`, returning `{status:'queued',queue_id,...}` immediately. **With `--session-id`**, it directly calls the same `_new_turn.mjs` Action. The Action clicks Send once and returns `status:'submitted'` without waiting for the assistant response. `mode`/`sync` inputs and `--mode` are retired; the caller-owned Session decides direct versus queued execution.
-- `new-thread`: given stable `project_id` and `message` (plus optional `source_thread_id` provenance), open the requested Project or ordinary ChatGPT landing page, submit once, and wait up to 60 seconds for the durable Thread URL. If it never arrives, record the latest Sidebar observation for diagnosis only; never assign its candidate ID as the receipt. No screenshot, network observer, refresh or resend is performed. Temporary Chat has no durable thread ID. A caller opting into `recover_thread_receipt` receives a pending receipt on timeout.
-
-`validate_last_turn_completed` is the recovery-only gate: navigate directly to `/c/<thread_id>` without a prompt, confirm the same thread, and observe the matching conversation JSON using the Runtime’s `wait_for_response` helper and verify the active branch (current paginated `messages` array with `current_node`, or legacy `mapping`) ends in an assistant final message with `end_turn: true` and `status: finished_successfully`, attached to the latest user turn. Also accept the latest successful assistant `reasoning_recap` with `metadata.reasoning_status: reasoning_ended` when the page is ready and generation is no longer active, including `end_turn: false` and no final message. Missing/ambiguous evidence fails closed; empty assistant text is allowed. No Copy button is required. This does not replace queue Send readiness.
+- `new-thread`: given stable `project_id` and `message` (plus optional `source_thread_id` provenance), open the requested Project or ordinary ChatGPT landing page, submit once, and wait up to 60 seconds for the durable Thread URL. If the URL never updates after a single Send click, inspect the latest Recents row and (when necessary) reload the empty landing page without a prompt. A changed Sidebar ID is never sufficient to claim delivery: a read-only conversation response must prove the exact new ID, recent creation time and identical first user message. This path never sends a second message or adopts unverified Recents. When these checks fail, `recover_thread_receipt` returns a pending receipt without inventing an ID. Temporary Chat has no durable thread ID.
 
 Both Actions use the URL-prefilled Send contract. For queued `new-turn`, `validate_new_turn_ready` navigates once and checks Send. After READY, the queue policy adds its internal `queue_prefilled` flag; `new-turn` reuses the same Session without navigating, verifies the Thread, performs any requested preparation, rechecks Send, and clicks once. Direct `new-turn` still navigates. New-thread verifies the ChatGPT landing URL (including Project scope when requested) instead of inspecting Chat/Work mode toggles or the New chat control. Temporary Chat retains its explicit mode check. New-turn retains existing Thread ID verification.
 
@@ -125,4 +123,21 @@ authorizes live sends. It is **optional, not a merge/push/live gate**, and
 must never run as part of default `npm test`. The Action must not retry
 ambiguous Send results; release notes must identify any unverified live behavior.
 
-Models recovery reuses the ordinary validate_new_turn_ready and new-turn Actions. No additional DOM inspection is needed for recovery.
+Models recovery uses get_thread_state to decide whether to wait, continue, remind, or hand off.
+
+### Thread state inspection
+
+`get_thread_state` accepts `thread_id` and returns `{state,evidence}`.
+It observes the requested thread without sending or clicking. DOM errors are
+checked first, before invoking the network observer. The existing observer
+requires its own navigation, so normal pages may load twice; errors are
+checked again after that navigation. It observes the matching conversation JSON directly, validates the latest active
+branch (paginated messages with current_node or legacy mapping), and accepts a
+successful assistant final with end_turn=true or a successful reasoning recap
+with reasoning_status=reasoning_ended and the live READY/Stop guard. Empty
+assistant text is allowed; no Copy button is required. `running` requires an active-branch in-progress
+assistant message or a verified active branch with the live Stop guard.
+DOM error controls classify `timeout` (response error with Retry),
+`maximum` (length error with Start new chat), and `rate-limit` (explicit temporary conversation loading limit with Try again). Errors take precedence.
+Generic loading failures are unexpected. Disabled error controls count. Unrecognized localized states and observation
+failures return `unexpected`; never treat this as permission to resend.

@@ -27,6 +27,38 @@ import {
   sleep,
   targetUrl,
 } from "./_action-common.mjs";
+// After the one allowed Send click, a ChatGPT SPA may persist the new chat
+// without navigating this tab to /c/<id>. A Sidebar candidate is NOT a
+// receipt. Verify a distinct recently created conversation and the exact
+// delivered first user prompt via a read-only conversation response.
+export async function verifiedSidebarReceipt(helpers, candidate, before, delivered, sentAtSec) {
+  if (!candidate || candidate.thread_id === before?.thread_id ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(candidate.thread_id) ||
+      candidate.thread_url !== 'https://chatgpt.com/c/'+candidate.thread_id ||
+      typeof helpers.wait_for_response !== 'function') return null;
+  const id=candidate.thread_id;
+  const responseUrl='https://chatgpt.com/backend-api/conversations/'+id;
+  try {
+    const observed=await helpers.wait_for_response({
+      url:responseUrl,navigate:candidate.thread_url,timeout_ms:15000
+    });
+    if (observed?.status!==200 || new URL(observed.url).origin!=='https://chatgpt.com' ||
+        new URL(observed.url).pathname!==new URL(responseUrl).pathname ||
+        observed.json?.conversation_id!==id ||
+        typeof observed.json.create_time!=='number' ||
+        observed.json.create_time < sentAtSec-10 ||
+        observed.json.create_time > Date.now()/1000+10 ||
+        !Array.isArray(observed.json.messages)) return null;
+    const users=observed.json.messages.filter(m=>m?.author?.role==='user');
+    if (users.length!==1 ||
+        !users[0]?.content?.parts?.some(p=>typeof p==='string'&&p.trim()===delivered.trim()))
+      return null;
+    const route=new URL((await helpers.page_info()).url);
+    if (route.origin!=='https://chatgpt.com'||route.pathname!=='/c/'+id || route.search) return null;
+    return {thread_id:id,thread_url:candidate.thread_url};
+  } catch { return null; }
+}
+
 export async function run({ helpers, config = {}, log = () => {} }) {
   const { deliveryMessage, withPromptFile } = await currentHelper("./_prompt-file.mjs");
   const { prefilledSubmit } = await currentHelper("../runtime/lifecycle-common.mjs");
@@ -82,8 +114,10 @@ export async function run({ helpers, config = {}, log = () => {} }) {
   const thinking = await setThinkingLevel(helpers, thinking_level);
   const {getLatestChatFromSidebar, newSidebarCandidate} = await currentHelper("./_sidebar-chat.mjs");
   let sidebar_before = null;
+  let sentAtSec=0;
   const receipt = await withPromptFile(helpers, message, async prompt => {
     if (!temporary && !project_id) sidebar_before = await getLatestChatFromSidebar(helpers);
+    sentAtSec=Date.now()/1000;
     return app ? prefilledSubmitWithApp(helpers, prompt, app) : prefilledSubmit(helpers, prompt);
   }, enforcement_context);
   if (temporary) {
@@ -117,18 +151,36 @@ export async function run({ helpers, config = {}, log = () => {} }) {
     if (Date.now() >= end) break;
     await sleep(200);
   } while (true);
-  const thread_id_source = thread_id ? "url" : null;
+  let thread_id_source = thread_id ? "url" : null;
   if (!thread_id) {
-    // The latest Recents row can change because of another concurrent chat.
-    // Diagnostics only: do not treat it as a receipt, navigate, or resend.
-    const sidebar_after = !project_id ? await getLatestChatFromSidebar(helpers) : null;
-    const sidebar_candidate = newSidebarCandidate(sidebar_before, sidebar_after);
+    // Read-only recovery after Send: first inspect the current sidebar.
+    // If ChatGPT never navigated this tab, visit the empty landing route
+    // (no ?prompt=), which cannot submit a second message, then inspect again.
+    // Never trust a sidebar candidate alone; require exact server evidence.
+    let sidebar_after = !project_id ? await getLatestChatFromSidebar(helpers) : null;
+    if (!project_id && !newSidebarCandidate(sidebar_before,sidebar_after)) {
+      try {
+        await goto_url('https://chatgpt.com/');
+        await wait_for_load();
+        sidebar_after=await getLatestChatFromSidebar(helpers);
+      } catch { /* Fail closed with pending receipt. */ }
+    }
+    const sidebar_candidate = !project_id &&
+      (newSidebarCandidate(sidebar_before,sidebar_after) || (!sidebar_before?sidebar_after:null));
+    const verified = await verifiedSidebarReceipt(
+      helpers,sidebar_candidate,sidebar_before,delivered,sentAtSec);
     log("new-thread sidebar observation", {
       before: sidebar_before?.thread_id || null,
       after: sidebar_after?.thread_id || null,
       candidate: sidebar_candidate?.thread_id || null,
+      verified: verified?.thread_id || null,
       has_dot: sidebar_after?.has_dot ?? null,
     });
+    if (verified) {
+      thread_id=verified.thread_id;
+      thread_url=verified.thread_url;
+      thread_id_source='sidebar-verified-conversation';
+    } else {
     if (config.recover_thread_receipt === true) return {
       status: "submitted", mode: "new-thread", temporary: false, project_id,
       thread_id: null, thread_url: null, verified_by: receipt.verified_by,
@@ -136,6 +188,7 @@ export async function run({ helpers, config = {}, log = () => {} }) {
       model, thinking,
     };
     throw new Error("ChatGPT did not assign a durable thread id after Send click");
+    }
   }
   // Canonical Project URLs may append -<slug>, but a different Project
   // whose ID merely starts with the expected ID is never acceptable.

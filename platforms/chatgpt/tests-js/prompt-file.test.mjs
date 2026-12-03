@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Script} from 'node:vm';
 import {existsSync,readFileSync} from 'node:fs';
-import {run as newThread} from '../actions/_new_thread.mjs';
+import {run as newThread,verifiedSidebarReceipt} from '../actions/_new_thread.mjs';
 import {run as newTurn} from '../actions/_new_turn.mjs';
 import {withPromptFile,deliveryMessage,PROMPT_FILE_MESSAGE,PROMPT_FILE_THRESHOLD} from '../actions/_prompt-file.mjs';
 import {SEND_ENABLED_JS,CLICK_SEND_JS} from '../runtime/lifecycle-common.mjs';
@@ -169,7 +169,7 @@ test('both Actions skip failed model selection and still click Send exactly once
 });
 
 for (const pending of [true, false]) {
-  test(`new-thread URL timeout ${pending ? 'returns pending receipt' : 'fails'} without screenshot, network observer, refresh or resend`, async t => {
+  test(`new-thread URL timeout ${pending ? 'returns pending receipt' : 'fails'} fails closed without screenshot or resend`, async t => {
     const f=browserFixture();
     let now=1000, sent=false;
     t.mock.method(Date,'now',()=>now);
@@ -209,7 +209,7 @@ for (const pending of [true, false]) {
     assert.equal(f.calls.clicks,1);
     assert.equal(f.calls.navigation.length,1);
     assert.equal(sidebarReads,2);
-    assert.deepEqual(observation,{before:before.thread_id,after:after.thread_id,candidate:after.thread_id,has_dot:true});
+    assert.deepEqual(observation,{before:before.thread_id,after:after.thread_id,candidate:after.thread_id,verified:null,has_dot:true});
   });
 }
 
@@ -262,4 +262,70 @@ test('temporary new-thread retains its explicit temporary-mode verification',asy
   const wrong=browserFixture();
   await assert.rejects(newThread({helpers:wrong.helpers,config:{message:'never send',temporary:true,thinking_level:''}}),/Temporary Chat mode was not activated/);
   assert.equal(wrong.calls.clicks,0);
+});
+
+test('read-only new-thread receipt verification requires exact fresh first user message',async()=>{
+  const id='22222222-2222-4222-8222-222222222222';
+  const candidate={thread_id:id,thread_url:'https://chatgpt.com/c/'+id};
+  const before={thread_id:'11111111-1111-4111-8111-111111111111'};
+  const sentAtSec=Math.floor(Date.now()/1000)-2;
+  const delivered='UNIQUE_MVP_TEST_ABC';
+  let readCount=0;
+  const helpers={
+    page_info:async()=>({url:candidate.thread_url}),
+    wait_for_response:async options=>{
+      readCount++;
+      assert.equal(options.url,'https://chatgpt.com/backend-api/conversations/'+id);
+      assert.equal(options.navigate,candidate.thread_url);
+      return {status:200,url:options.url,json:{
+        conversation_id:id,create_time:sentAtSec+1,
+        messages:[{author:{role:'user'},content:{parts:[delivered]}}]
+      }};
+    }
+  };
+  assert.deepEqual(await verifiedSidebarReceipt(helpers,candidate,before,delivered,sentAtSec),
+    {thread_id:id,thread_url:candidate.thread_url});
+  assert.equal(readCount,1);
+  assert.equal(await verifiedSidebarReceipt(helpers,candidate,before,'wrong prompt',sentAtSec),null);
+  assert.equal(await verifiedSidebarReceipt(helpers,candidate,candidate,delivered,sentAtSec),null);
+  const poisoned={...helpers,wait_for_response:async options=>({
+    status:200,url:options.url,json:{conversation_id:id,create_time:sentAtSec-100,
+      messages:[{author:{role:'user'},content:{parts:[delivered]}}]}
+  })};
+  assert.equal(await verifiedSidebarReceipt(poisoned,candidate,before,delivered,sentAtSec),null);
+  assert.equal(await verifiedSidebarReceipt({...helpers,page_info:async()=>({url:'https://chatgpt.com/'})},candidate,before,delivered,sentAtSec),null);
+  assert.equal(await verifiedSidebarReceipt(helpers,{...candidate,thread_url:'https://evil.example/c/'+id},before,delivered,sentAtSec),null);
+});
+
+test('new-thread recovers a durable ID after a single clicked Send, without resending',async t=>{
+  const f=browserFixture();
+  let now=Date.now(),sent=false;
+  const id='22222222-2222-4222-8222-222222222222';
+  const before={thread_id:'11111111-1111-4111-8111-111111111111'};
+  const after={thread_id:id,thread_url:'https://chatgpt.com/c/'+id};
+  const originalJS=f.helpers.js;
+  let sidebarReads=0;
+  f.helpers.js=async source=>{
+    if(source.includes('data-sidebar-chatgpt-conversation-key')){
+      sidebarReads++; return sidebarReads===1?before:sidebarReads===2?null:after;
+    }
+    if(source.includes('const selectors=')&&source.includes('data-webhelm-prefilled-send'))return 'button[aria-label="Send"]';
+    return originalJS(source);
+  };
+  t.mock.method(Date,'now',()=>now);
+  f.helpers.page_info=async()=>{if(sent)now+=60001;return {url:sent&&f.calls.navigation.length>1?after.thread_url:'https://chatgpt.com/'}};
+  const originalClick=f.helpers.click;
+  f.helpers.click=async selector=>{sent=true;f.calls.clicks++;return true};
+  f.helpers.wait_for_response=async options=>{
+    assert.equal(options.navigate,after.thread_url);
+    return {status:200,url:options.url,json:{conversation_id:id,create_time:now/1000,
+      messages:[{author:{role:'user'},content:{parts:['NEW_THREAD_RECEIPT_MVP']}}]}};
+  };
+  const result=await newThread({helpers:f.helpers,config:{message:'NEW_THREAD_RECEIPT_MVP',thinking_level:''}});
+  assert.equal(result.thread_id,id);
+  assert.equal(result.thread_id_source,'sidebar-verified-conversation');
+  assert.equal(result.verified_by,'send-clicked');
+  assert.equal(f.calls.clicks,1);
+  assert.equal(f.calls.navigation.length,2);
+  assert.equal(f.calls.navigation.at(-1),'https://chatgpt.com/');
 });

@@ -16,6 +16,8 @@ test("manifest maps every ChatGPT action to an existing native .mjs module", () 
     m[1]
   );
   assert.equal(entries.length, 11);
+  assert.ok(entries.includes("actions/_get_thread_state.mjs"));
+  assert.ok(!entries.includes("actions/_validate_last_turn_completed.mjs"));
   for (const file of entries) {
     assert.match(file, /\.mjs$/);
     assert.ok(existsSync(join(root, file)), file);
