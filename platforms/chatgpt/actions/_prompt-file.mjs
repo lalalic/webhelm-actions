@@ -1,9 +1,7 @@
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { waitUntilStable } from "../runtime/readiness.mjs";
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+import { createWebMCP } from "../runtime/webmcp.mjs";
 
 // Keep direct ChatGPT Actions aligned with the WebHelm durable queue.
 // Large prompts travel as a prompt.md attachment, not as long ?prompt= URLs.
@@ -36,33 +34,9 @@ export function deliveryMessage(message, context = '') {
   return short;
 }
 
-const FILE_INPUT_JS =
-  `(() => ['#upload-files','#upload-media','input[name="upload-media"]','input[type="file"]'].find(s=>document.querySelector(s))||null)()`;
-const ADD_FILES_JS =
-  `(() => {const b=[...document.querySelectorAll('button')].find(x=>(x.getAttribute('aria-label')||'').trim()==='Add files and more');if(b)b.click();return !!b;})()`;
-const ATTACHMENT_STATE_JS =
-  `(() => ({names:[...document.querySelectorAll('button[aria-label^="Remove "]')].map(b=>(b.getAttribute('aria-label')||'').replace(/^Remove file\\s+\\d+:\\s*/,'').replace(/^Remove\\s+/,'')),pending:[...document.querySelectorAll('[role="progressbar"],[aria-busy="true"],[data-state="loading"]')].some(e=>e.getClientRects().length>0)}))()`;
-
 export async function uploadPromptFile(helpers, filePath) {
-  if (typeof helpers.upload_file !== "function") {
-    throw new Error("ChatGPT large prompt requires the WebHelm upload_file helper");
-  }
-  let selector = await helpers.js(FILE_INPUT_JS);
-  if (!selector) {
-    await helpers.js(ADD_FILES_JS);
-    for (let i = 0; i < 50 && !selector; i++) {
-      await sleep(100);
-      selector = await helpers.js(FILE_INPUT_JS);
-    }
-  }
-  if (!selector) throw new Error("ChatGPT file input was not observed");
-  await helpers.upload_file(selector, filePath);
-  await waitUntilStable(
-    async () => await helpers.js(ATTACHMENT_STATE_JS) || { names: [], pending: true },
-    (state) => state.names.includes("prompt.md") && !state.pending,
-    { timeout: 120, interval: 0.25, stableSamples: 2,
-      phase: "prompt.md upload", sleep: helpers.sleep },
-  );
+  const webmcp=createWebMCP(helpers);
+  await webmcp.upload_conversation_files({files:[filePath],phase:'prompt.md upload'});
 }
 
 // Cleanup happens after the submit callback completes or fails. For long
@@ -86,26 +60,10 @@ export async function withPromptFile(helpers, message, submit, context = '') {
 // Files are checked before any upload; the queue never implements site upload code.
 export async function uploadAttachments(helpers, files = []) {
   const {existsSync,statSync}=await import('node:fs');
-  const {basename,isAbsolute}=await import('node:path');
+  const {isAbsolute}=await import('node:path');
   if (!Array.isArray(files) || files.length>4 ||
       files.some(file=>typeof file!=='string'||!isAbsolute(file)||!existsSync(file)||!statSync(file).isFile()))
     throw TypeError('file must contain at most four existing absolute files');
-  if (!files.length) return;
-  if (typeof helpers.upload_file!=='function') throw Error('upload_file browser helper required');
-  let selector=await helpers.js(FILE_INPUT_JS);
-  if (!selector) {
-    await helpers.js(ADD_FILES_JS);
-    for (let i=0;i<50&&!selector;i++) {
-      await sleep(100);
-      selector=await helpers.js(FILE_INPUT_JS);
-    }
-  }
-  if (!selector) throw Error('ChatGPT file upload input not found');
-  for (const file of files) {
-    await helpers.upload_file(selector,file);
-    const expected=basename(file);
-    await waitUntilStable(async()=>await helpers.js(ATTACHMENT_STATE_JS)||{names:[],pending:true},
-      state=>state.names.includes(expected)&&!state.pending,
-      {timeout:120,interval:0.25,stableSamples:2,phase:'attachment upload',sleep:helpers.sleep});
-  }
+  const webmcp=createWebMCP(helpers);
+  await webmcp.upload_conversation_files({files});
 }

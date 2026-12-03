@@ -398,7 +398,7 @@ test('queued and direct new-turn share binary attachment upload before one Send 
       if (script===CLICK_SEND_JS) {clicks++;return true;}
       if (script.includes('could not load this chatgpt conversation')) return null;
       if (script.includes('input[name="upload-media"]')) return 'input[type="file"]';
-      if (script.includes('button[aria-label^="Remove "]')) return {names:['photo.png'],pending:false};
+      if (script.includes('button[aria-label^="Remove "]')) return uploaded;
       return null;
     },
   };

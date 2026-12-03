@@ -1,4 +1,6 @@
-import { existsSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
+import { basename } from "node:path";
+import { createWebMCP } from "../runtime/webmcp.mjs";
 import {
   promptTextMatches,
   submissionFailureDiagnostic,
@@ -106,57 +108,19 @@ export async function run({ helpers: h, config: c = {} }) {
       await h.fill_input(selector, prompt, { clear_first: true });
     }
   }
-  let input = await js(
-    `(() => ['#upload-files','#upload-media','input[name="upload-media"]','input[type="file"]'].find(s=>document.querySelector(s))||null)()`,
-  );
-  if (files.length && !input) {
-    await js(
-      `(() => {const b=[...document.querySelectorAll('button')].find(b=>(b.getAttribute('aria-label')||'').trim()==='Add files and more');if(!b)return false;b.click();return true;})()`,
-    );
-    for (let i = 0; i < 50 && !input; i++) {
-      input = await js(
-        `(() => ['#upload-files','#upload-media','input[name="upload-media"]','input[type="file"]'].find(s=>document.querySelector(s))||null)()`,
-      );
-      await sleep(100);
-    }
-  }
-  if (files.length && !input) {
-    throw new Error("ChatGPT file input was not observed");
-  }
-  const names = [];
-  for (const f of files) {
-    if (!existsSync(f)) throw new Error(`attachment does not exist: ${f}`);
-    await h.upload_file(input, f);
-    names.push(String(f).split(/[\\/]/).pop());
-  }
-  const attach = async () =>
-    await js(
-      `(() => {const names=[...document.querySelectorAll('button[aria-label^="Remove "]')].map(b=>(b.getAttribute('aria-label')||'').replace(/^Remove file\\s+\\d+:\\s*/,'').replace(/^Remove\\s+/,''));return {names,pending:[...document.querySelectorAll('[role="progressbar"],[aria-busy="true"],[data-state="loading"]')].some(e=>e.getClientRects().length>0)};})()`,
-    ) || { names: [], pending: false };
-  if (names.length) {
-    await waitUntilStable(
-      attach,
-      (s) => names.every((n) => s.names.includes(n)) && !s.pending,
-      {
-        timeout: 120,
-        phase: "attachment readiness",
-        sleep,
-      },
-    );
-  }
+  const webmcp = createWebMCP(h);
+  await webmcp.upload_conversation_files({files});
+  const names = files.map(file=>basename(file));
   const before = await users(), beforeAssistant = (await assistants()).length;
   await waitUntilStable(
     async () => ({
       text: await getText(selector),
-      attachments: await attach(),
       send: await js(
         `(() => {const b=document.querySelector('button[data-testid="send-button"],button[aria-label="Send prompt"],button[aria-label="Send"]');return !!b&&!b.disabled&&b.getAttribute('aria-disabled')!=='true';})()`,
       ),
     }),
     (s) =>
-      promptTextMatches(s.text, prompt) && names.every((n) =>
-        s.attachments.names.includes(n)
-      ) && !s.attachments.pending && s.send,
+      promptTextMatches(s.text, prompt) && s.send,
     { timeout: names.length ? 45 : 20, phase: "send readiness", sleep },
   );
   const uiBefore = {

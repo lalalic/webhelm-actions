@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { createWebMCP } from "../runtime/webmcp.mjs";
 import {
   promptTextMatches,
   submissionFailureDiagnostic,
@@ -12,11 +12,9 @@ import {
   sleep,
   USER_TURNS_JS,
 } from "./_action-common.mjs";
-const ATTACH =
-  `(() => {const names=[...document.querySelectorAll('button[aria-label^="Remove "]')].map(b=>(b.getAttribute('aria-label')||'').replace(/^Remove file\\s+\\d+:\\s*/, '').replace(/^Remove\\s+/,'' )).filter(Boolean);const visible=e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0};return {names,pending:[...document.querySelectorAll('[role="progressbar"],[aria-busy="true"],[data-state="loading"]')].some(visible)};})()`;
 export async function run({ helpers, config = {} }) {
   const h = helpers,
-    { js, goto_url, wait_for_load, upload_file } = h,
+    { js, goto_url, wait_for_load } = h,
     project_id = String(config.project_id || "").trim(),
     thread_id = String(config.thread_id || "").trim(),
     prompt = String(config.prompt || ""),
@@ -102,50 +100,15 @@ export async function run({ helpers, config = {} }) {
       ) throw new Error("ChatGPT composer rejected prompt after app mention");
     }
   }
-  const attach = async () => await js(ATTACH) || { names: [], pending: false };
-  let selector = await js(
-    `(() => ['#upload-files','#upload-media','input[name="upload-media"]','input[type="file"]'].find(s=>document.querySelector(s))||null)()`,
-  );
-  if (files.length && !selector) {
-    await js(
-      `(() => {const b=[...document.querySelectorAll('button')].find(b=>(b.getAttribute('aria-label')||'').trim()==='Add files and more');if(!b)return false;b.click();return true;})()`,
-    );
-    for (let i = 0; i < 50 && !selector; i++) {
-      selector = await js(
-        `(() => ['#upload-files','#upload-media','input[name="upload-media"]','input[type="file"]'].find(s=>document.querySelector(s))||null)()`,
-      );
-      if (!selector) await sleep(100);
-    }
-  }
-  if (files.length && !selector) {
-    throw new Error("ChatGPT file input was not observed");
-  }
-  const expected = [];
-  for (const f of files) {
-    if (!existsSync(f)) throw new Error(`attachment does not exist: ${f}`);
-    await upload_file(selector, f);
-    expected.push(String(f).split(/[\\/]/).pop());
-  }
-  if (expected.length) {
-    await waitUntilStable(
-      attach,
-      (s) => expected.every((n) => s.names.includes(n)) && !s.pending,
-      {
-        timeout: 120,
-        phase: "attachment readiness",
-        sleep,
-      },
-    );
-  }
+  const webmcp = createWebMCP(h);
+  await webmcp.upload_conversation_files({files});
   const users = async () => await js(USER_TURNS_JS) || [];
   const before = (await users()).length;
   await waitUntilStable(
-    async () => ({ composer: await state(), attachments: await attach() }),
+    async () => ({ composer: await state() }),
     (s) =>
-      promptTextMatches(s.composer.text, prompt) && expected.every((n) =>
-        s.attachments.names.includes(n)
-      ) && !s.attachments.pending && s.composer.sendEnabled,
-    { timeout: expected.length ? 45 : 20, phase: "send readiness", sleep },
+      promptTextMatches(s.composer.text, prompt) && s.composer.sendEnabled,
+    { timeout: files.length ? 45 : 20, phase: "send readiness", sleep },
   );
   const beforeUI = await state();
   const clicked = await js(

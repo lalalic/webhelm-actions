@@ -28,7 +28,7 @@ function browserFixture(){
       if(script===CLICK_SEND_JS){clicked=true;calls.clicks++;return true;}
       if(script.includes('could not load this chatgpt conversation'))return null;
       if(script.includes('input[name="upload-media"]'))return 'input[type="file"]';
-      if(script.includes('button[aria-label^="Remove "]'))return {names:['prompt.md'],pending:false};
+      if(script.includes('button[aria-label^="Remove "]'))return calls.uploads.length;
       if(script.includes('const roles='))return clicked?[new URL(calls.navigation.at(-1)).searchParams.get('prompt')]:[];
       return null;
     },
@@ -328,4 +328,77 @@ test('new-thread recovers a durable ID after a single clicked Send, without rese
   assert.equal(f.calls.clicks,1);
   assert.equal(f.calls.navigation.length,2);
   assert.equal(f.calls.navigation.at(-1),'https://chatgpt.com/');
+});
+
+function nativeFixture(result={ok:true}){
+  const f=browserFixture(), calls=[];
+  const attachments=[];
+  f.helpers.webmcp={
+    tools:async()=>[{name:'upload_conversation_files'},{name:'get_conversation_state'}],
+    get_conversation_state:async()=>({conversationId:'same-thread',authenticated:true,navigationPending:false,
+      attachments:[...attachments],composer:{uploading:false,canSubmit:true}}),
+    upload_conversation_files:async input=>{
+      calls.push(input);
+      attachments.push({id:'new-id',name:'server-assigned-name.md'});
+      return result;
+    }
+  };
+  return {...f,nativeCalls:calls};
+}
+
+test('long prompt uses native upload with exact base64 bytes and waits for new attachment',async()=>{
+  const f=nativeFixture(),message='中文 with spaces '.repeat(250);
+  await withPromptFile(f.helpers,message,async delivered=>assert.equal(delivered,PROMPT_FILE_MESSAGE));
+  assert.equal(f.calls.uploads.length,0);
+  assert.equal(f.nativeCalls.length,1);
+  const file=f.nativeCalls[0].files[0];
+  assert.equal(file.name,'prompt.md');
+  assert.equal(file.mimeType,'text/markdown');
+  assert.equal(Buffer.from(file.data,'base64').toString('utf8'),message);
+});
+
+test('uncertain native write never repeats via DOM or submits',async()=>{
+  const f=nativeFixture(null);
+  await assert.rejects(()=>withPromptFile(f.helpers,'x'.repeat(2100),async()=>assert.fail('sent')),/outcome unverified/);
+  assert.equal(f.nativeCalls.length,1);
+  assert.equal(f.calls.uploads.length,0);
+});
+
+test('absent native tool falls back to existing DOM upload',async()=>{
+  const f=nativeFixture();
+  f.helpers.webmcp.tools=async()=>[];
+  await withPromptFile(f.helpers,'x'.repeat(2100),async()=>{});
+  assert.equal(f.nativeCalls.length,0);
+  assert.equal(f.calls.uploads.length,1);
+});
+
+test('native upload fails before mutation when authentication is absent',async()=>{
+  const f=nativeFixture();
+  f.helpers.webmcp.get_conversation_state=async()=>({authenticated:false,attachments:[],navigationPending:false});
+  await assert.rejects(()=>withPromptFile(f.helpers,'x'.repeat(2100),async()=>assert.fail('sent')),/authenticated composer/);
+  assert.equal(f.nativeCalls.length,0);
+  assert.equal(f.calls.uploads.length,0);
+});
+
+
+test('DOM upload waits for a new attachment and enabled Send, without reading filenames',async()=>{
+  const f=browserFixture(),original=f.helpers.js;
+  let checks=0;
+  f.helpers.js=async script=>{
+    if(script.includes('button[aria-label^="Remove "]'))return f.calls.uploads.length?2:1;
+    if(script===SEND_ENABLED_JS)return ++checks>=3;
+    return original(script);
+  };
+  await withPromptFile(f.helpers,'x'.repeat(2100),async()=>assert.ok(checks>=4));
+  assert.equal(f.calls.uploads.length,1);
+});
+
+test('an existing attachment and enabled Send do not prove upload',async t=>{
+  const f=browserFixture(),original=f.helpers.js;
+  let now=1000;
+  t.mock.method(Date,'now',()=>now);
+  f.helpers.sleep=async()=>{now+=61000;};
+  f.helpers.js=async script=>script.includes('button[aria-label^="Remove "]')?1:original(script);
+  await assert.rejects(()=>withPromptFile(f.helpers,'x'.repeat(2100),async()=>assert.fail('sent')),/upload was not observed ready/);
+  assert.equal(f.calls.uploads.length,1);
 });
