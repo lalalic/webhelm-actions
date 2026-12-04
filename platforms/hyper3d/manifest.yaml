@@ -1,13 +1,26 @@
 platform: hyper3d
+tags: ["3D", "Creative", "AI"]
 display_name: Hyper3D Rodin
 status: unverified
 last_verified: null
 url_patterns:
   - https://hyper3d.ai/workspace/rodin*
 actions:
-  inspect: actions/_inspect.mjs
-  assets: actions/_assets.mjs
-  configure: actions/_configure.mjs
-  references: actions/_references.mjs
-  editing: actions/_editing.mjs
-  toyalive-model: actions/_toyalive-model.mjs
+  inspect:
+    path: "actions/_inspect.mjs"
+    tags: ["Inspection", "3D"]
+  assets:
+    path: "actions/_assets.mjs"
+    tags: ["Creative", "3D"]
+  configure:
+    path: "actions/_configure.mjs"
+    tags: ["Creative", "3D"]
+  references:
+    path: "actions/_references.mjs"
+    tags: ["Creative", "3D"]
+  editing:
+    path: "actions/_editing.mjs"
+    tags: ["Creative", "3D"]
+  toyalive-model:
+    path: "actions/_toyalive-model.mjs"
+    tags: ["Creative", "3D"]

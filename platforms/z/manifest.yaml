@@ -1,10 +1,15 @@
 platform: z
+tags: ["AI", "Productivity"]
 display_name: Z.ai
 status: migrated_unverified
 last_verified: null
 actions:
-  new-thread: actions/_new_thread.mjs
-  new-turn: actions/_new_turn.mjs
+  new-thread:
+    path: "actions/_new_thread.mjs"
+    tags: ["AI", "Automation"]
+  new-turn:
+    path: "actions/_new_turn.mjs"
+    tags: ["AI", "Automation"]
 verification:
   status: migrated_unverified
   last_verified: null

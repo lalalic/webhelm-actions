@@ -1,11 +1,20 @@
 platform: xhs
+tags: ["Social", "Publishing", "Research"]
 status: migrated_unverified
 last_verified: null
 actions:
-  post: "actions/_post.mjs"
-  manage: "actions/_manage.mjs"
-  heartbeat: actions/_heartbeat.mjs
-  research: actions/_research.mjs
+  post:
+    path: "actions/_post.mjs"
+    tags: ["Publishing", "Social"]
+  manage:
+    path: "actions/_manage.mjs"
+    tags: ["Publishing", "Social"]
+  heartbeat:
+    path: "actions/_heartbeat.mjs"
+    tags: ["Maintenance", "Social"]
+  research:
+    path: "actions/_research.mjs"
+    tags: ["Research", "Social"]
 verification:
   status: migrated_unverified
   last_verified: null

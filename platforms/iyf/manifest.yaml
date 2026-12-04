@@ -1,15 +1,28 @@
 platform: iyf
+tags: ["Video", "Entertainment"]
 status: migrated_unverified
 display_name: 爱壹帆
 url_patterns:
   - https://www.iyf.tv/*
 actions:
-  find: actions/_find.mjs
-  search: actions/_search.mjs
-  episodes: actions/_episodes.mjs
-  open: actions/_open.mjs
-  resolve: actions/_resolve.mjs
-  home: actions/_home.mjs
+  find:
+    path: "actions/_find.mjs"
+    tags: ["Research", "Video"]
+  search:
+    path: "actions/_search.mjs"
+    tags: ["Research", "Video"]
+  episodes:
+    path: "actions/_episodes.mjs"
+    tags: ["Video", "Entertainment"]
+  open:
+    path: "actions/_open.mjs"
+    tags: ["Video", "Entertainment"]
+  resolve:
+    path: "actions/_resolve.mjs"
+    tags: ["Inspection", "Video"]
+  home:
+    path: "actions/_home.mjs"
+    tags: ["Video", "Entertainment"]
 verification:
   status: migrated_unverified
   evidence: find verified with Spider-Man title. Chrome page verified. AirPlay action not implemented.

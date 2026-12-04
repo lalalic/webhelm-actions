@@ -12,7 +12,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 test("manifest maps every ChatGPT action to an existing native .mjs module", () => {
   const manifest = readFileSync(join(root, "manifest.yaml"), "utf8");
   const body = manifest.split("actions:\n")[1].split("\nverification:")[0];
-  const entries = [...body.matchAll(/^\s{2}[\w-]+:\s+"([^"]+)"/gm)].map((m) =>
+  const entries = [...body.matchAll(/^    path: "([^"]+)"/gm)].map((m) =>
     m[1]
   );
   assert.equal(entries.length, 13);

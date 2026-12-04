@@ -1,11 +1,14 @@
 platform: cloudflare
+tags: ["Development", "Infrastructure"]
 display_name: Cloudflare Dashboard
 status: verified_read_only
 last_verified: 2026-11-23
 url_patterns:
   - https://dash.cloudflare.com/*
 actions:
-  heartbeat: actions/_heartbeat.mjs
+  heartbeat:
+    path: "actions/_heartbeat.mjs"
+    tags: ["Maintenance", "Development"]
 keep_alive:
   action: heartbeat
   interval_minutes: 30

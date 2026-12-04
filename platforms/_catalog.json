@@ -1,0 +1,711 @@
+{
+  "schema": 1,
+  "platforms": {
+    "capcut": {
+      "title": "CapCut",
+      "tags": [
+        "Video",
+        "Creative"
+      ],
+      "actions": [
+        {
+          "name": "open-editor",
+          "title": "open-editor",
+          "tags": [
+            "Creative",
+            "Video"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "inspect-editor",
+          "title": "inspect-editor",
+          "tags": [
+            "Inspection",
+            "Video"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "models",
+          "title": "models",
+          "tags": [
+            "Creative",
+            "Video"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "generate",
+          "title": "generate",
+          "tags": [
+            "Creative",
+            "Video"
+          ],
+          "credits": 0
+        }
+      ]
+    },
+    "chatgpt": {
+      "title": "chatgpt",
+      "tags": [
+        "AI",
+        "Productivity"
+      ],
+      "actions": [
+        {
+          "name": "identify",
+          "title": "identify",
+          "tags": [
+            "Research",
+            "AI"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "validate",
+          "title": "validate",
+          "tags": [
+            "Inspection",
+            "AI"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "submit-thread",
+          "title": "submit-thread",
+          "tags": [
+            "AI",
+            "Automation"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "temporary-submit",
+          "title": "temporary-submit",
+          "tags": [
+            "AI",
+            "Automation"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "thread-turn",
+          "title": "thread-turn",
+          "tags": [
+            "AI",
+            "Automation"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "new-turn",
+          "title": "new-turn",
+          "tags": [
+            "AI",
+            "Automation"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "get-thread-state",
+          "title": "get-thread-state",
+          "tags": [
+            "Inspection",
+            "AI"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "stop-conversation",
+          "title": "stop-conversation",
+          "tags": [
+            "AI",
+            "Automation"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "validate-new-turn-ready",
+          "title": "validate-new-turn-ready",
+          "tags": [
+            "Inspection",
+            "AI"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "new-thread",
+          "title": "new-thread",
+          "tags": [
+            "AI",
+            "Automation"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "project-setup",
+          "title": "project-setup",
+          "tags": [
+            "AI",
+            "Development"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "bootstrap-start",
+          "title": "bootstrap-start",
+          "tags": [
+            "AI",
+            "Development"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "mcp-app",
+          "title": "mcp-app",
+          "tags": [
+            "AI",
+            "Development"
+          ],
+          "credits": 0
+        }
+      ]
+    },
+    "chrome-web-store": {
+      "title": "chrome-web-store",
+      "tags": [
+        "Browser",
+        "Development"
+      ],
+      "actions": [
+        {
+          "name": "chrome-web-store",
+          "title": "chrome-web-store",
+          "tags": [
+            "Browser",
+            "Development"
+          ],
+          "credits": 0
+        }
+      ]
+    },
+    "claude": {
+      "title": "Claude",
+      "tags": [
+        "AI",
+        "Productivity"
+      ],
+      "actions": [
+        {
+          "name": "new-thread",
+          "title": "new-thread",
+          "tags": [
+            "AI",
+            "Automation"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "new-turn",
+          "title": "new-turn",
+          "tags": [
+            "AI",
+            "Automation"
+          ],
+          "credits": 0
+        }
+      ]
+    },
+    "cloudflare": {
+      "title": "Cloudflare Dashboard",
+      "tags": [
+        "Development",
+        "Infrastructure"
+      ],
+      "actions": [
+        {
+          "name": "heartbeat",
+          "title": "heartbeat",
+          "tags": [
+            "Maintenance",
+            "Development"
+          ],
+          "credits": 0
+        }
+      ]
+    },
+    "deepseek": {
+      "title": "DeepSeek",
+      "tags": [
+        "AI",
+        "Productivity"
+      ],
+      "actions": [
+        {
+          "name": "validate",
+          "title": "validate",
+          "tags": [
+            "Inspection",
+            "AI"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "understand-image",
+          "title": "understand-image",
+          "tags": [
+            "AI",
+            "Automation"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "new-thread",
+          "title": "new-thread",
+          "tags": [
+            "AI",
+            "Automation"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "new-turn",
+          "title": "new-turn",
+          "tags": [
+            "AI",
+            "Automation"
+          ],
+          "credits": 0
+        }
+      ]
+    },
+    "hyper3d": {
+      "title": "Hyper3D Rodin",
+      "tags": [
+        "3D",
+        "Creative",
+        "AI"
+      ],
+      "actions": [
+        {
+          "name": "inspect",
+          "title": "inspect",
+          "tags": [
+            "Inspection",
+            "3D"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "assets",
+          "title": "assets",
+          "tags": [
+            "Creative",
+            "3D"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "configure",
+          "title": "configure",
+          "tags": [
+            "Creative",
+            "3D"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "references",
+          "title": "references",
+          "tags": [
+            "Creative",
+            "3D"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "editing",
+          "title": "editing",
+          "tags": [
+            "Creative",
+            "3D"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "toyalive-model",
+          "title": "toyalive-model",
+          "tags": [
+            "Creative",
+            "3D"
+          ],
+          "credits": 0
+        }
+      ]
+    },
+    "iyf": {
+      "title": "爱壹帆",
+      "tags": [
+        "Video",
+        "Entertainment"
+      ],
+      "actions": [
+        {
+          "name": "find",
+          "title": "find",
+          "tags": [
+            "Research",
+            "Video"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "search",
+          "title": "search",
+          "tags": [
+            "Research",
+            "Video"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "episodes",
+          "title": "episodes",
+          "tags": [
+            "Video",
+            "Entertainment"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "open",
+          "title": "open",
+          "tags": [
+            "Video",
+            "Entertainment"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "resolve",
+          "title": "resolve",
+          "tags": [
+            "Inspection",
+            "Video"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "home",
+          "title": "home",
+          "tags": [
+            "Video",
+            "Entertainment"
+          ],
+          "credits": 0
+        }
+      ]
+    },
+    "microsoft-teams": {
+      "title": "microsoft-teams",
+      "tags": [
+        "Communication",
+        "Productivity"
+      ],
+      "actions": [
+        {
+          "name": "meeting",
+          "title": "meeting",
+          "tags": [
+            "Communication",
+            "Productivity"
+          ],
+          "credits": 0
+        }
+      ]
+    },
+    "rs-boost": {
+      "title": "RS Boost / ReelShort metadata",
+      "tags": [
+        "Research",
+        "Development"
+      ],
+      "actions": [
+        {
+          "name": "metadata",
+          "title": "metadata",
+          "tags": [
+            "Research"
+          ],
+          "credits": 0
+        }
+      ]
+    },
+    "spotify": {
+      "title": "Spotify Web",
+      "tags": [
+        "Music",
+        "Entertainment"
+      ],
+      "actions": [
+        {
+          "name": "library",
+          "title": "library",
+          "tags": [
+            "Music",
+            "Entertainment"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "search",
+          "title": "search",
+          "tags": [
+            "Research",
+            "Music"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "play",
+          "title": "play",
+          "tags": [
+            "Music",
+            "Entertainment"
+          ],
+          "credits": 0
+        }
+      ]
+    },
+    "tiktok": {
+      "title": "TikTok",
+      "tags": [
+        "Social",
+        "Video",
+        "Publishing"
+      ],
+      "actions": [
+        {
+          "name": "post",
+          "title": "post",
+          "tags": [
+            "Publishing",
+            "Social"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "inspect",
+          "title": "inspect",
+          "tags": [
+            "Inspection",
+            "Social"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "monitor",
+          "title": "monitor",
+          "tags": [
+            "Publishing",
+            "Social"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "heartbeat",
+          "title": "heartbeat",
+          "tags": [
+            "Maintenance",
+            "Social"
+          ],
+          "credits": 0
+        }
+      ]
+    },
+    "wechat-channels": {
+      "title": "WeChat Channels",
+      "tags": [
+        "Social",
+        "Video",
+        "Publishing"
+      ],
+      "actions": [
+        {
+          "name": "post",
+          "title": "post",
+          "tags": [
+            "Publishing",
+            "Social"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "manage",
+          "title": "manage",
+          "tags": [
+            "Publishing",
+            "Social"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "heartbeat",
+          "title": "heartbeat",
+          "tags": [
+            "Maintenance",
+            "Social"
+          ],
+          "credits": 0
+        }
+      ]
+    },
+    "x": {
+      "title": "X (Twitter)",
+      "tags": [
+        "Social",
+        "Research"
+      ],
+      "actions": [
+        {
+          "name": "heartbeat",
+          "title": "heartbeat",
+          "tags": [
+            "Maintenance",
+            "Social"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "search",
+          "title": "search",
+          "tags": [
+            "Research",
+            "Social"
+          ],
+          "credits": 0
+        }
+      ]
+    },
+    "xhs": {
+      "title": "Xiaohongshu",
+      "tags": [
+        "Social",
+        "Publishing",
+        "Research"
+      ],
+      "actions": [
+        {
+          "name": "post",
+          "title": "post",
+          "tags": [
+            "Publishing",
+            "Social"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "manage",
+          "title": "manage",
+          "tags": [
+            "Publishing",
+            "Social"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "heartbeat",
+          "title": "heartbeat",
+          "tags": [
+            "Maintenance",
+            "Social"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "research",
+          "title": "research",
+          "tags": [
+            "Research",
+            "Social"
+          ],
+          "credits": 0
+        }
+      ]
+    },
+    "youtube": {
+      "title": "YouTube",
+      "tags": [
+        "Video",
+        "Publishing",
+        "Social"
+      ],
+      "actions": [
+        {
+          "name": "post",
+          "title": "post",
+          "tags": [
+            "Publishing",
+            "Video"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "inspect",
+          "title": "inspect",
+          "tags": [
+            "Inspection",
+            "Video"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "monitor",
+          "title": "monitor",
+          "tags": [
+            "Publishing",
+            "Video"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "heartbeat",
+          "title": "heartbeat",
+          "tags": [
+            "Maintenance",
+            "Video"
+          ],
+          "credits": 0
+        }
+      ]
+    },
+    "z": {
+      "title": "Z.ai",
+      "tags": [
+        "AI",
+        "Productivity"
+      ],
+      "actions": [
+        {
+          "name": "new-thread",
+          "title": "new-thread",
+          "tags": [
+            "AI",
+            "Automation"
+          ],
+          "credits": 0
+        },
+        {
+          "name": "new-turn",
+          "title": "new-turn",
+          "tags": [
+            "AI",
+            "Automation"
+          ],
+          "credits": 0
+        }
+      ]
+    }
+  }
+}

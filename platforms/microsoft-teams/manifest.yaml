@@ -1,8 +1,11 @@
 platform: microsoft-teams
+tags: ["Communication", "Productivity"]
 status: migrated_unverified
 last_verified: null
 actions:
-  meeting: "actions/_meeting.mjs"
+  meeting:
+    path: "actions/_meeting.mjs"
+    tags: ["Communication", "Productivity"]
 verification:
   status: migrated_unverified
   last_verified: null

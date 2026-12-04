@@ -1,11 +1,20 @@
 platform: tiktok
+tags: ["Social", "Video", "Publishing"]
 status: migrated_unverified
 last_verified: null
 actions:
-  post: actions/_post.mjs
-  inspect: actions/_inspect.mjs
-  monitor: actions/_monitor.mjs
-  heartbeat: actions/_heartbeat.mjs
+  post:
+    path: "actions/_post.mjs"
+    tags: ["Publishing", "Social"]
+  inspect:
+    path: "actions/_inspect.mjs"
+    tags: ["Inspection", "Social"]
+  monitor:
+    path: "actions/_monitor.mjs"
+    tags: ["Publishing", "Social"]
+  heartbeat:
+    path: "actions/_heartbeat.mjs"
+    tags: ["Maintenance", "Social"]
 verification:
   status: migrated_unverified
   last_verified: null

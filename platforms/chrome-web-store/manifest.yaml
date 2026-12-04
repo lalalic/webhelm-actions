@@ -1,8 +1,11 @@
 platform: chrome-web-store
+tags: ["Browser", "Development"]
 status: migrated_unverified
 last_verified: null
 actions:
-  chrome-web-store: "actions/_chrome_web_store.mjs"
+  chrome-web-store:
+    path: "actions/_chrome_web_store.mjs"
+    tags: ["Browser", "Development"]
 verification:
   status: migrated_unverified
   last_verified: null

@@ -1,12 +1,17 @@
 platform: x
+tags: ["Social", "Research"]
 display_name: X (Twitter)
 status: verified_read_only
 last_verified: 2026-11-21
 url_patterns:
   - https://x.com/*
 actions:
-  heartbeat: actions/_heartbeat.mjs
-  search: actions/_search.mjs
+  heartbeat:
+    path: "actions/_heartbeat.mjs"
+    tags: ["Maintenance", "Social"]
+  search:
+    path: "actions/_search.mjs"
+    tags: ["Research", "Social"]
 keep_alive:
   action: heartbeat
   interval_minutes: 30

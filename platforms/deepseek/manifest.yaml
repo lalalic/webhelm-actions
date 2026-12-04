@@ -1,12 +1,21 @@
 platform: deepseek
+tags: ["AI", "Productivity"]
 display_name: DeepSeek
 status: migrated_unverified
 last_verified: null
 actions:
-  validate: actions/_validate.mjs
-  understand-image: actions/_understand_image.mjs
-  new-thread: actions/_new_thread.mjs
-  new-turn: actions/_new_turn.mjs
+  validate:
+    path: "actions/_validate.mjs"
+    tags: ["Inspection", "AI"]
+  understand-image:
+    path: "actions/_understand_image.mjs"
+    tags: ["AI", "Automation"]
+  new-thread:
+    path: "actions/_new_thread.mjs"
+    tags: ["AI", "Automation"]
+  new-turn:
+    path: "actions/_new_turn.mjs"
+    tags: ["AI", "Automation"]
 verification:
   status: migrated_unverified
   last_verified: null

@@ -1,14 +1,23 @@
 platform: capcut
+tags: ["Video", "Creative"]
 display_name: CapCut
 aliases:
 - cap-cut
 status: migrated_unverified
 last_verified: null
 actions:
-  open-editor: actions/_open_editor.mjs
-  inspect-editor: actions/_inspect_editor.mjs
-  models: actions/_models.mjs
-  generate: actions/_generate.mjs
+  open-editor:
+    path: "actions/_open_editor.mjs"
+    tags: ["Creative", "Video"]
+  inspect-editor:
+    path: "actions/_inspect_editor.mjs"
+    tags: ["Inspection", "Video"]
+  models:
+    path: "actions/_models.mjs"
+    tags: ["Creative", "Video"]
+  generate:
+    path: "actions/_generate.mjs"
+    tags: ["Creative", "Video"]
 verification:
   status: migrated_unverified
   last_verified: null

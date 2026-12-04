@@ -1,10 +1,15 @@
 platform: claude
+tags: ["AI", "Productivity"]
 display_name: Claude
 status: verified
 last_verified: "2026-11-09"
 actions:
-  new-thread: actions/_new_thread.mjs
-  new-turn: actions/_new_turn.mjs
+  new-thread:
+    path: "actions/_new_thread.mjs"
+    tags: ["AI", "Automation"]
+  new-turn:
+    path: "actions/_new_turn.mjs"
+    tags: ["AI", "Automation"]
 verification:
   status: verified
   last_verified: "2026-11-09"
