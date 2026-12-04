@@ -415,6 +415,65 @@ test('stalled DOM upload reports optional attachment count without retrying',asy
   t.mock.method(Date,'now',()=>now);
   f.helpers.sleep=async()=>{if(f.calls.uploads.length)now+=61000;};
   f.helpers.js=async script=>script===SEND_ENABLED_JS?!f.calls.uploads.length:original(script);
-  await assert.rejects(()=>withPromptFile(f.helpers,'x'.repeat(2100),async()=>assert.fail('sent')),/before":0,"after":1,"uploadAttempted":true.*no duplicate upload/);
+  await assert.rejects(()=>withPromptFile(f.helpers,'x'.repeat(2100),async()=>assert.fail('sent')),/30s without progress.*before":0,"after":1,"uploadAttempted":true.*no duplicate upload/);
+  assert.equal(f.calls.uploads.length,1);
+});
+
+
+test('DOM upload renews inactivity deadline on forward progress beyond 30 seconds',async t=>{
+  const f=browserFixture(),original=f.helpers.js;
+  let now=1000,uploadedAt=null;
+  t.mock.method(Date,'now',()=>now);
+  f.helpers.sleep=async ms=>{now+=ms;};
+  const upload=f.helpers.upload_file;
+  f.helpers.upload_file=async(...args)=>{await upload(...args);uploadedAt=now;};
+  f.helpers.js=async script=>{
+    if(script.includes('[role="progressbar"][aria-valuenow]')){
+      const elapsed=now-uploadedAt;
+      if(elapsed<20000)return 5;
+      if(elapsed<45000)return 35;
+      if(elapsed<70000)return 70;
+      if(elapsed<80000)return 95;
+      return null;
+    }
+    if(script===SEND_ENABLED_JS)return uploadedAt===null||now-uploadedAt>=85000;
+    return original(script);
+  };
+  await withPromptFile(f.helpers,'x'.repeat(2100),async()=>assert.ok(now-uploadedAt>=85000));
+  assert.equal(f.calls.uploads.length,1);
+});
+
+test('unchanged, regressed or missing progress cannot extend a stalled upload',async t=>{
+  const f=browserFixture(),original=f.helpers.js;
+  let now=1000,uploadedAt=null;
+  t.mock.method(Date,'now',()=>now);
+  f.helpers.sleep=async ms=>{now+=ms;};
+  const upload=f.helpers.upload_file;
+  f.helpers.upload_file=async(...args)=>{await upload(...args);uploadedAt=now;};
+  f.helpers.js=async script=>{
+    if(script.includes('[role="progressbar"][aria-valuenow]')){
+      const elapsed=now-uploadedAt;
+      if(elapsed<10000)return 70;
+      if(elapsed<20000)return 30;
+      if(elapsed<25000)return null;
+      return 70;
+    }
+    if(script===SEND_ENABLED_JS)return uploadedAt===null;
+    return original(script);
+  };
+  await assert.rejects(()=>withPromptFile(f.helpers,'x'.repeat(2100),async()=>assert.fail('sent')),/30s without progress; highest progress: 70%/);
+  assert.ok(now-uploadedAt<33000);
+  assert.equal(f.calls.uploads.length,1);
+});
+
+test('indeterminate progress and DOM read failures never block a ready Send',async()=>{
+  const f=browserFixture(),original=f.helpers.js;
+  let reads=0;
+  f.helpers.js=async script=>{
+    if(script.includes('[role="progressbar"][aria-valuenow]'))throw Error('progress unavailable');
+    if(script===SEND_ENABLED_JS)return !f.calls.uploads.length||++reads>=3;
+    return original(script);
+  };
+  await withPromptFile(f.helpers,'x'.repeat(2100),async()=>assert.ok(reads>=5));
   assert.equal(f.calls.uploads.length,1);
 });

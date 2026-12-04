@@ -21,6 +21,51 @@ const ADD_FILES_JS =
 const ATTACHMENT_COUNT_JS =
   `(() => [...document.querySelectorAll('button[aria-label^="Remove "]')].filter(b=>b.getClientRects().length>0).length)()`;
 
+// Observe only numeric progress inside attachment cards. ChatGPT also shows
+// indeterminate progressbars and a later processing phase with no progressbar.
+// Neither an unchanged number nor disappearance is evidence of new progress.
+const ATTACHMENT_PROGRESS_JS =
+  `(() => {
+    let progress=null;
+    for(const button of document.querySelectorAll('button[aria-label^="Remove "]')){
+      if(!button.getClientRects().length)continue;
+      for(const bar of button.parentElement?.querySelectorAll('[role="progressbar"][aria-valuenow]')||[]){
+        if(!bar.getClientRects().length)continue;
+        const raw=bar.getAttribute('aria-valuenow');
+        const value=raw?.trim()?Number(raw):NaN;
+        if(Number.isFinite(value)&&value>=0&&value<=100)
+          progress=Math.max(progress??0,value);
+      }
+    }
+    return progress;
+  })()`;
+
+// This is an inactivity timeout, not a maximum upload duration. Only
+// forward numeric progress renews it; unrelated traffic, repeated values,
+// transient read errors and a spinning indeterminate bar do not.
+async function waitForUploadSend(helpers,phase) {
+  const pause=helpers.sleep||sleep;
+  const idleMs=30000;
+  let lastAdvance=Date.now(),highWater=0,stableSend=0;
+  while(Date.now()-lastAdvance<idleMs){
+    let send=false;
+    try{send=await helpers.js(SEND_ENABLED_JS)===true;}catch{}
+    if(send){
+      if(++stableSend>=3)return;
+    }else{
+      stableSend=0;
+      let progress=null;
+      try{progress=await helpers.js(ATTACHMENT_PROGRESS_JS);}catch{}
+      if(typeof progress==='number'&&Number.isFinite(progress)&&progress>highWater&&progress<=100){
+        highWater=progress;
+        lastAdvance=Date.now();
+      }
+    }
+    await pause(500);
+  }
+  throw Error(`ChatGPT ${phase} was not observed ready (30s without progress; highest progress: ${highWater}%)`);
+}
+
 // Native upload is preferred when discovered. Once invoked, never repeat
 // through DOM on an uncertain result. Verify the actual composer draft.
 const MIME = {'.md':'text/markdown','.txt':'text/plain','.json':'application/json',
@@ -83,7 +128,7 @@ async function domUpload(helpers,file,phase) {
   // A URL-prefilled prompt must be ready before selecting the file.
   // File-only uploads can legitimately start with Send disabled.
   const waitSend=phase=>waitUntilStable(()=>helpers.js(SEND_ENABLED_JS),v=>v===true,
-    {timeout:phase.endsWith('preflight')?30:120,interval:0.5,stableSamples:3,phase,sleep:helpers.sleep});
+    {timeout:30,interval:0.5,stableSamples:3,phase,sleep:helpers.sleep});
   if(phase==='prompt.md upload') await waitSend(phase+' preflight');
   // Re-resolve the input after waiting; the site may have replaced it.
   selector=await helpers.js(FILE_INPUT_JS);
@@ -94,7 +139,7 @@ async function domUpload(helpers,file,phase) {
   // Give the asynchronous input change a chance to reach the Send control.
   await (helpers.sleep||sleep)(1000);
   try {
-    await waitSend(phase);
+    await waitForUploadSend(helpers,phase);
   } catch(error) {
     const after=await count();
     throw Error(error.message+'; '+JSON.stringify({before,after,uploadAttempted:true})+'; no duplicate upload');
