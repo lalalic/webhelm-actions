@@ -24,6 +24,13 @@ export function inspectThread() {
   const fresh = controls.filter(e=>matches(e,/^start (a )?new chat$/i));
   if(fresh.some(e=>nearError(e,/maximum (length|number of messages)|conversation (is )?too long|reached the (maximum|limit)/i)))
     return {state:'maximum',evidence:'maximum_new_chat'};
+  // A disabled page-level retry with no composer is a decisive temporary
+  // unavailability signal, even if the localized error wording changes.
+  const disabledRetry = retry.some(e=>
+    (e.disabled===true || e.getAttribute('aria-disabled')==='true') &&
+    !e.closest('[data-message-author-role]'));
+  if(disabledRetry && !main.querySelector('#prompt-textarea,[contenteditable="true"]'))
+    return {state:'rate-limit',evidence:'disabled_retry_control'};
   if(retry.some(e=>nearError(e,/temporary limit is preventing this chat from loading/i)))
     return {state:'rate-limit',evidence:'temporary_limit_retry'};
   if(retry.some(e=>nearError(e,/network error|error in message stream|stream (timed out|timeout)|request timed out|something went wrong (while|generating)|error generating/i)))

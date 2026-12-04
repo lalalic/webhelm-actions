@@ -15,9 +15,10 @@ test("manifest maps every ChatGPT action to an existing native .mjs module", () 
   const entries = [...body.matchAll(/^\s{2}[\w-]+:\s+"([^"]+)"/gm)].map((m) =>
     m[1]
   );
-  assert.equal(entries.length, 12);
+  assert.equal(entries.length, 13);
   assert.ok(entries.includes("actions/_identify.mjs"));
   assert.ok(entries.includes("actions/_get_thread_state.mjs"));
+  assert.ok(entries.includes("actions/_stop_conversation.mjs"));
   assert.ok(!entries.includes("actions/_validate_last_turn_completed.mjs"));
   for (const file of entries) {
     assert.match(file, /\.mjs$/);

@@ -9,8 +9,10 @@ const node=(attrs={},text='',visible=true)=>({
   closest:s=>s.startsWith('[hidden]')?null:null,
   matches:()=>false,querySelector:()=>null,querySelectorAll:()=>[],
 });
-function fixture({label='',id='',message='',hidden=false,role='',copy=false,composer=false,stop=false}={}){
-  const control=node({'data-testid':id},label,!hidden);
+function fixture({label='',id='',message='',hidden=false,role='',copy=false,composer=false,stop=false,disabled=false,ariaDisabled=false,inMessage=false}={}){
+  const control=node({'data-testid':id,'aria-disabled':ariaDisabled?'true':null},label,!hidden);
+  control.disabled=disabled;
+  control.closest=s=>s==='[data-message-author-role]'&&inMessage?node():null;
   const main=node();
   const panel=node({},message);panel.parentElement=main;control.parentElement=panel;
   const last=node({'data-message-author-role':role});
@@ -21,11 +23,16 @@ function fixture({label='',id='',message='',hidden=false,role='',copy=false,comp
   main.querySelectorAll=s=>s==='[data-message-author-role]'?(role?[last]:[]):[
     ...(label||id?[control]:[]),...(stop?[node({'data-testid':'stop-button'})]:[])
   ];
-  main.querySelector=s=>s==='#prompt-textarea'&&composer?node():null;
+  main.querySelector=s=>s.includes('#prompt-textarea')&&composer?node():null;
   return vm.runInNewContext(THREAD_STATE_JS,{document:{querySelector:()=>main},getComputedStyle:()=>({visibility:'visible'})});
 }
 for(const [name,options,state] of [
   ['temporary limit',{label:'Try again',message:'A temporary limit is preventing this chat from loading. Try again later.'},'rate-limit'],
+  ['disabled retry without English error text',{label:'Try again',disabled:true},'rate-limit'],
+  ['aria-disabled retry',{label:'Try again',ariaDisabled:true},'rate-limit'],
+  ['disabled retry with composer',{label:'Try again',disabled:true,composer:true},'unexpected'],
+  ['disabled retry inside message',{label:'Try again',disabled:true,inMessage:true},'unexpected'],
+  ['hidden disabled retry',{label:'Try again',disabled:true,hidden:true},'unexpected'],
   ['maximum',{label:'Start a new chat',message:'You have reached the maximum length for this conversation.'},'maximum'],
   ['stream timeout',{label:'Retry',message:'Error in message stream'},'timeout'],
   ['generic load failure',{label:'Try again',message:'Could not load this ChatGPT conversation'},'unexpected'],
