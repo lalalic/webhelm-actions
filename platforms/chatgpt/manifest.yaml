@@ -6,42 +6,248 @@ actions:
   identify:
     path: "actions/_identify.mjs"
     tags: ["Research", "AI"]
+    title: Identify current conversation
+    description: Find the calling conversation by its exact structured marker.
+    fields:
+      id:
+        type: string
+        description: Unique marker of 16–128 letters, digits, underscores or hyphens.
+        required: true
+        min_chars: 16
+        max_chars: 128
   validate:
     path: "actions/_validate.mjs"
     tags: ["Inspection", "AI"]
+    title: Validate ChatGPT readiness
+    description: Navigate to the requested ChatGPT scope and inspect Send readiness without submitting.
+    fields:
+      project_id:
+        type: string
+        description: ChatGPT project identifier, if using a project.
+      thread_id:
+        type: string
+        description: Existing conversation identifier.
+      temporary:
+        type: boolean
+        description: Use temporary chat.
   submit-thread:
     path: "actions/_submit_thread.mjs"
     tags: ["AI", "Automation"]
+    title: Submit to project thread
+    description: Submit a prompt and optional attachments to an existing project conversation.
+    fields:
+      project_id:
+        type: string
+        description: Existing project ID.
+        required: true
+      thread_id:
+        type: string
+        description: Existing thread ID.
+        required: true
+      prompt:
+        type: string
+        description: Prompt text.
+      file:
+        type: string_list
+        description: Absolute local attachment paths.
+      app:
+        type: string
+        description: Optional structured app mention.
   temporary-submit:
     path: "actions/_temporary_submit.mjs"
     tags: ["AI", "Automation"]
+    title: Submit temporary chat
+    description: Submit a prompt in temporary chat and manage only its owned tabs.
+    fields:
+      prompt:
+        type: string
+        description: Prompt text.
+        required: true
+      file:
+        type: string_list
+        description: Absolute local attachment paths.
+      close_policy:
+        type: string
+        description: Owned-tab cleanup policy; never keeps the tab after success.
   thread-turn:
     path: "actions/_thread_turn.mjs"
     tags: ["AI", "Automation"]
+    title: Send to thread URL
+    description: Submit a turn using an existing ChatGPT conversation URL.
+    fields:
+      thread_url:
+        type: string
+        description: Existing ChatGPT conversation URL.
+        required: true
+      prompt:
+        type: string
+        description: Prompt text.
+      file:
+        type: string_list
+        description: Absolute local attachment paths.
+      app:
+        type: string
+        description: Optional structured app mention.
+      target_id:
+        type: string
+        description: Optional owned target ID.
+      result_timeout:
+        type: number
+        description: Result wait timeout.
   new-turn:
     path: "actions/_new_turn.mjs"
     tags: ["AI", "Automation"]
+    title: Send new turn
+    description: Submit a single turn to a known conversation; queued when invoked without a caller Session.
+    fields:
+      project_id:
+        type: string
+        description: ChatGPT project identifier, if using a project.
+      message:
+        type: string
+        description: User message.
+      enforcement_context:
+        type: string
+        description: Optional delivery enforcement context.
+      app:
+        type: string
+        description: Optional structured app mention.
+      model_choice:
+        type: string
+        description: Requested model.
+      thinking_level:
+        type: string
+        description: Requested thinking level.
+        default: high
+      thread_id:
+        type: string
+        description: Existing thread ID.
+        required: true
+      file:
+        type: string_list
+        description: Absolute local attachment paths.
+    notes: Provide message or file. Queue routing is determined by the caller Session; queue_prefilled is internal.
   get_thread_state:
     path: "actions/_get_thread_state.mjs"
     tags: ["Inspection", "AI"]
+    title: Get thread state
+    description: Read the state of the specified ChatGPT thread via WebMCP or its fallback.
+    fields:
+      thread_id:
+        type: string
+        description: Existing thread ID.
+        required: true
   stop_conversation:
     path: "actions/_stop_conversation.mjs"
     tags: ["AI", "Automation"]
+    title: Stop conversation
+    description: Request stop for the specified conversation after verifying the thread.
+    fields:
+      thread_id:
+        type: string
+        description: Existing thread ID.
+        required: true
   validate_new_turn_ready:
     path: "actions/_validate_new_turn_ready.mjs"
     tags: ["Inspection", "AI"]
+    title: Check queued turn readiness
+    description: Check the target thread and enabled Send control without sending.
+    fields:
+      thread_id:
+        type: string
+        description: Existing thread ID.
+        required: true
+      message:
+        type: string
+        description: User message.
+      enforcement_context:
+        type: string
+        description: Optional delivery enforcement context.
   new-thread:
     path: "actions/_new_thread.mjs"
     tags: ["AI", "Automation"]
+    title: Start new conversation
+    description: Create a ChatGPT conversation and submit its first message once.
+    fields:
+      project_id:
+        type: string
+        description: ChatGPT project identifier, if using a project.
+      message:
+        type: string
+        description: Initial message.
+        required: true
+      enforcement_context:
+        type: string
+        description: Optional delivery enforcement context.
+      app:
+        type: string
+        description: Optional structured app mention.
+      model_choice:
+        type: string
+        description: Requested model.
+      thinking_level:
+        type: string
+        description: Requested thinking level.
+        default: high
+      source_thread_id:
+        type: string
+        description: Optional provenance conversation ID.
+      temporary:
+        type: boolean
+        description: Use temporary chat; incompatible with project_id.
+        default: false
+      recover_thread_receipt:
+        type: boolean
+        description: Allow pending receipt recovery when durable thread ID is unavailable.
+    notes: Only chat mode is supported; a successful Send is not automatically retried.
   project-setup:
     path: "actions/_project_setup.mjs"
     tags: ["AI", "Development"]
+    title: Set up project
+    description: Create or configure a ChatGPT project with instructions and an optional initial thread.
+    fields:
+      project_name:
+        type: string
+        description: Project name.
+        required: true
+      instructions:
+        type: string
+        description: Project instructions.
+        required: true
+      initial_prompt:
+        type: string
+        description: Prompt text.
+      thread_title_hint:
+        type: string
+        description: Requested thread title hint.
   bootstrap-start:
     path: "actions/_bootstrap_start.mjs"
     tags: ["AI", "Development"]
+    title: Start bootstrap
+    description: Open a ChatGPT composer and submit supplied bootstrap instructions.
+    fields:
+      instructions:
+        type: string
+        description: Bootstrap instructions.
+        required: true
   mcp-app:
     path: "actions/_mcp_app.mjs"
     tags: ["AI", "Development"]
+    title: Manage MCP app
+    description: Inspect, open or refresh tools for a named ChatGPT app.
+    fields:
+      app_name:
+        type: string
+        description: Exact app name.
+        required: true
+      operation:
+        type: enum
+        description: Requested app operation.
+        values:
+        - status
+        - open
+        - refresh-tools
+        default: status
 verification:
   status: migrated_unverified
   last_verified: null

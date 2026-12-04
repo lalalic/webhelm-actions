@@ -6,15 +6,130 @@ actions:
   post:
     path: "actions/_post.mjs"
     tags: ["Publishing", "Video"]
+    title: Publish YouTube video
+    description: Upload a video, set metadata and explicitly selected visibility after publication authorization checks.
+    notes: Media size, formats, duration and operation-specific requirements are checked by the Action or site; declared limits are not all enforced by the generic validator.
+    fields: &post_fields
+      title:
+        cli: --title
+        required: true
+        type: string
+        max_chars: 100
+        implemented: true
+        description: Post title.
+      desc:
+        cli: --desc
+        required: false
+        type: string
+        max_chars: 5000
+        implemented: true
+        description: Post description.
+      tags:
+        cli: --tags
+        required: false
+        type: string_list
+        max_total_chars: 500
+        max_chars_each: 30
+        implemented: true
+        description: Discovery tags.
+      thumbnail:
+        cli: --thumbnail
+        required: false
+        type: file
+        formats:
+        - jpg
+        - png
+        max_size_mb: 2
+        implemented: true
+        description: Local thumbnail image.
+      visibility:
+        cli_group:
+        - --private
+        - --unlisted
+        - --public
+        required: true
+        type: enum
+        values:
+        - PRIVATE
+        - UNLISTED
+        - PUBLIC
+        - private
+        - unlisted
+        - public
+        implemented: true
+        description: Publication visibility.
+      made_for_kids:
+        cli: --made-for-kids
+        required: false
+        type: boolean
+        default: false
+        implemented: true
+        description: Audience made for kids.
+      video:
+        type: file
+        description: Local video path.
+        required: true
+      confirm_publish:
+        type: boolean
+        description: Explicitly authorize publication; must be true.
+        required: true
+        strict: true
+      publication_attempt_id:
+        type: string
+        description: Unique publication attempt identifier.
+        required: true
+        max_chars: 128
+      expected_account:
+        type: string
+        description: Expected destination account/channel ID.
+        required: true
+      creative_revision_id:
+        type: string
+        description: Optional upstream creative revision ID.
+      video_sha256:
+        type: string
+        description: Optional expected upload hash.
+      content_type:
+        type: string
+        description: Creator inventory kind.
+        default: shorts
+    media: &post_media
+      modes:
+      - video
+      video:
+        required: true
   inspect:
     path: "actions/_inspect.mjs"
     tags: ["Inspection", "Video"]
+    title: Inspect creator account
+    description: Inspect the signed-in creator account and check an optional expected identity.
+    fields:
+      expected_channel_id:
+        type: string
+        description: Expected creator account identity.
   monitor:
     path: "actions/_monitor.mjs"
     tags: ["Publishing", "Video"]
+    title: Monitor published content
+    description: Read visible creator inventory for reconciliation without publishing.
+    fields:
+      mode:
+        type: string
+        description: Inventory mode.
+        default: posts
+      expected_channel_id:
+        type: string
+        description: Expected creator account identity.
+      content_type:
+        type: string
+        description: Content inventory kind.
+        default: shorts
   heartbeat:
     path: "actions/_heartbeat.mjs"
     tags: ["Maintenance", "Video"]
+    title: Check login state
+    description: Read authentication state on the platform without submitting content.
+    fields: {}
 verification:
   status: migrated_unverified
   last_verified: null
@@ -46,59 +161,8 @@ flows:
 display_name: YouTube
 aliases:
 - yt
-media:
-  modes:
-  - video
-  video:
-    required: true
-fields:
-  title:
-    cli: --title
-    required: true
-    type: string
-    max_chars: 100
-    implemented: true
-  desc:
-    cli: --desc
-    required: false
-    type: string
-    max_chars: 5000
-    implemented: true
-  tags:
-    cli: --tags
-    required: false
-    type: string_list
-    max_total_chars: 500
-    max_chars_each: 30
-    implemented: true
-  thumbnail:
-    cli: --thumbnail
-    required: false
-    type: file
-    formats:
-    - jpg
-    - png
-    max_size_mb: 2
-    implemented: true
-  visibility:
-    cli_group:
-    - --private
-    - --unlisted
-    - --public
-    required: false
-    type: enum
-    values:
-    - PRIVATE
-    - UNLISTED
-    - PUBLIC
-    default: PRIVATE
-    implemented: true
-  made_for_kids:
-    cli: --made-for-kids
-    required: false
-    type: boolean
-    default: false
-    implemented: true
+media: *post_media
+fields: *post_fields
 capabilities:
   draft: false
   publish: true

@@ -9,6 +9,21 @@ actions:
   metadata:
     path: "actions/_metadata.mjs"
     tags: ["Research"]
+    title: Inspect ReelShort metadata
+    description: Read and cross-check title and series metadata on provider and official pages.
+    fields:
+      provider_url:
+        type: string
+        description: Provider series URL.
+        required: true
+      official_url:
+        type: string
+        description: Official ReelShort series URL.
+        required: true
+      expected_title:
+        type: string
+        description: Expected series title.
+        required: true
 verification:
   status: verified_read_only
   evidence: Official ReelShort title, plot, actors and episode count read from live series page; no RS Boost metadata API independently verified

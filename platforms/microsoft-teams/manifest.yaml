@@ -6,6 +6,17 @@ actions:
   meeting:
     path: "actions/_meeting.mjs"
     tags: ["Communication", "Productivity"]
+    title: Manage Teams meeting
+    description: Read meeting state, start an instant meeting or leave.
+    fields:
+      action:
+        type: enum
+        description: Meeting operation.
+        values:
+        - start-instant-meeting
+        - status
+        - leave
+        default: status
 verification:
   status: migrated_unverified
   last_verified: null

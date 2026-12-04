@@ -6,6 +6,41 @@ actions:
   chrome-web-store:
     path: "actions/_chrome_web_store.mjs"
     tags: ["Browser", "Development"]
+    title: Manage Chrome Web Store item
+    description: Inspect, prepare or update developer console listings and packages; guarded submission requires explicit intent.
+    fields:
+      action:
+        type: string
+        description: Requested developer console operation.
+        required: true
+      item_id:
+        type: string
+        description: Existing Chrome Web Store item ID.
+      product_name:
+        type: string
+        description: Product name.
+      expected_version:
+        type: string
+        description: Expected package version.
+      public_listing_url:
+        type: string
+        description: Public listing URL.
+      listing_url:
+        type: string
+        description: Developer listing URL.
+      package_path:
+        type: file
+        description: Local extension package.
+      market_package:
+        type: object
+        description: Listing metadata, including title, short_description, long_description and support_url for update-listing.
+      commit:
+        type: boolean
+        description: Explicitly allow mutations.
+      allow_external_submit:
+        type: boolean
+        description: Explicitly authorize external review submission.
+    notes: Operations and nested listing assets are conditional; consult the README for exact workflows.
 verification:
   status: migrated_unverified
   last_verified: null

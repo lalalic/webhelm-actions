@@ -7,15 +7,111 @@ actions:
   validate:
     path: "actions/_validate.mjs"
     tags: ["Inspection", "AI"]
+    title: Check DeepSeek readiness
+    description: Inspect the composer and image attachment support.
+    fields: {}
   understand-image:
     path: "actions/_understand_image.mjs"
     tags: ["AI", "Automation"]
+    title: Understand image
+    description: Submit a local image for interpretation or resume a previous image response.
+    fields:
+      image:
+        type: file
+        description: Absolute local image path for a new request.
+      prompt:
+        type: string
+        description: Prompt text.
+      resume:
+        type: boolean
+        description: Resume existing response.
+      screenshot_path:
+        type: file
+        description: Optional local screenshot output path.
   new-thread:
     path: "actions/_new_thread.mjs"
     tags: ["AI", "Automation"]
+    title: Start new conversation
+    description: Submit or resume a deepseek conversation using the shared lifecycle helper.
+    fields:
+      message:
+        type: string
+        description: User message; required for a new send.
+      thread_id:
+        type: string
+        description: Existing conversation identifier.
+      resume:
+        type: boolean
+        description: Resume observing the conversation instead of sending a new turn.
+      wait:
+        type: boolean
+        description: Wait for assistant response; false returns the submission receipt.
+      timeout_seconds:
+        type: integer
+        description: Response timeout in seconds.
+        minimum: 1
+        maximum: 600
+        default: 120
+      response_format:
+        type: enum
+        description: Requested answer representation.
+        values:
+        - text
+        - json
+        default: text
+      source_thread_id:
+        type: string
+        description: Optional conversation provenance.
+      image:
+        type: file
+        description: Absolute local image path.
+      min_answer_count:
+        type: integer
+        description: Minimum observed answer count when resuming.
+        minimum: 0
+    notes: The implementation checks required message/thread identity according to resume and delivery mode. Project and temporary modes are not supported for normal sends.
   new-turn:
     path: "actions/_new_turn.mjs"
     tags: ["AI", "Automation"]
+    title: Send new turn
+    description: Submit or resume a deepseek conversation using the shared lifecycle helper.
+    fields:
+      message:
+        type: string
+        description: User message; required for a new send.
+      thread_id:
+        type: string
+        description: Existing conversation identifier.
+      resume:
+        type: boolean
+        description: Resume observing the conversation instead of sending a new turn.
+      wait:
+        type: boolean
+        description: Wait for assistant response; false returns the submission receipt.
+      timeout_seconds:
+        type: integer
+        description: Response timeout in seconds.
+        minimum: 1
+        maximum: 600
+        default: 120
+      response_format:
+        type: enum
+        description: Requested answer representation.
+        values:
+        - text
+        - json
+        default: text
+      source_thread_id:
+        type: string
+        description: Optional conversation provenance.
+      image:
+        type: file
+        description: Absolute local image path.
+      min_answer_count:
+        type: integer
+        description: Minimum observed answer count when resuming.
+        minimum: 0
+    notes: The implementation checks required message/thread identity according to resume and delivery mode. Project and temporary modes are not supported for normal sends.
 verification:
   status: migrated_unverified
   last_verified: null

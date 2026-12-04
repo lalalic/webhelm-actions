@@ -20,7 +20,12 @@ display_name: Example Site
 status: unverified
 last_verified: null
 actions:
-  inspect: actions/_inspect.mjs
+  inspect:
+    path: actions/_inspect.mjs
+    title: Inspect current page
+    description: Return the current page URL and document title.
+    tags: [Inspection]
+    fields: {}
 ```
 
 Example `actions/_inspect.mjs`:
@@ -35,6 +40,76 @@ export default async function run({ helpers }) {
 Add tests in the new directory; `npm test` in this checkout discovers all `*.test.mjs` files automatically, including newly added platforms. Read existing Actions and the runtime's Browser Helpers contract before writing or running other Actions. Begin with harmless read-only operations; use caller-owned Sessions for real browser E2E, and never invent successful submission receipts. Add a human-readable README explaining the site's supported flows and verification state. Do not store passwords, cookies, user content, screenshots, or browsing logs in Git.
 
 Verify `npx --yes webhelm@latest platform list` and `platform profile example-site`, run Actions tests and a real read-only Action through an owned Session. Then publish *reviewed* changes only to `lalalic/webhelm-actions` using `npx --yes webhelm@latest platform publish --message "feat(example-site): add inspector"`. This tests, commits only under `platforms/` and uses regular non-force Git push.
+
+## Action contract (developer reference)
+
+Each registered Action owns its metadata in `manifest.yaml` under
+`actions.<name>`. Use `title`, `description`, `path`, up to three
+`tags`, optional `credits` (default zero), and `fields`. Use an empty
+`fields: {}` only for an Action that accepts no caller parameters.
+Describe the real JSON config keys accepted by the Action and any delegated
+helpers; do not infer them from old CLI flag names. For example:
+
+```yaml
+actions:
+  search:
+    path: actions/_search.mjs
+    title: Search catalog
+    description: Read matching items without changing the account.
+    tags: [Research]
+    fields:
+      query:
+        type: string
+        description: Search text.
+        required: true
+        min_chars: 1
+        max_chars: 120
+      limit:
+        type: integer
+        description: Maximum results.
+        minimum: 1
+        maximum: 50
+        default: 10
+```
+
+The same metadata is consumed by `webhelm platform run PLATFORM ACTION --help`,
+`webhelm platform profile PLATFORM ACTION` (JSON), and the Advance dialog.
+Keep field names, descriptions, defaults, enums, limits and required flags
+consistent with the implementation. Supported existing field conventions:
+string (`min_chars`, `max_chars`), string_list (`max_count`,
+`max_chars_each`, `max_total_chars`), enum (`values`), integer
+(`minimum`, `maximum`), boolean (`strict: true` to enforce type), file,
+number and object. `notes` documents conditional input requirements;
+`media` declares format, size, duration, image-count and mode constraints.
+The generic validator enforces required fields, string/list bounds, enums,
+integer ranges, opt-in strict booleans and image counts. It does not fill
+defaults, reject unknown keys, check all media formats/sizes/durations,
+validate arbitrary nested object schemas, or authorize side effects.
+Keep conditional validation, media integrity and publish authorization in
+the Action. Never treat documentation as authorization.
+
+Publishing constraints live under `actions.post.fields` and
+`actions.post.media`. Existing platform-level fields/media remain YAML
+aliases during the migration for older Runtime and profile callers. They
+must not become independently maintained copies. The Runtime resolves
+the selected local/Official/Public Action before reading its contract;
+a local override must document its own behavior.
+
+After adding or changing metadata, regenerate the derived public preview:
+
+```sh
+python3 -m pip install pyyaml  # maintainer development environment only
+python3 platforms/_generate_catalog.py
+python3 platforms/_generate_catalog.py --check
+npm test
+webhelm platform run example-site inspect --help
+webhelm platform profile example-site inspect
+```
+
+The preview index is data only; do not store credentials, user content,
+local paths containing secrets, or executable examples in it. Test the
+manifest, generated index, input validation and real browser behavior.
+No additional Action execution is necessary to read Action help.
 
 ## Browser helpers
 

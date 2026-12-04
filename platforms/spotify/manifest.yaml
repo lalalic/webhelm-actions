@@ -9,9 +9,30 @@ actions:
   library:
     path: "actions/_library.mjs"
     tags: ["Music", "Entertainment"]
+    title: Inspect library
+    description: Read the signed-in Spotify Web library.
+    fields: {}
   search:
     path: "actions/_search.mjs"
     tags: ["Research", "Music"]
+    title: Search Spotify
+    description: Search the Spotify Web catalog.
+    fields:
+      query:
+        type: string
+        description: Nonempty search query.
+        required: true
+        max_chars: 120
   play:
     path: "actions/_play.mjs"
     tags: ["Music", "Entertainment"]
+    title: Prepare playback
+    description: Open a Spotify media URL; start playback only with explicit confirmation.
+    fields:
+      url:
+        type: string
+        description: Spotify media URL.
+        required: true
+      confirm_playback:
+        type: boolean
+        description: Explicitly start playback.

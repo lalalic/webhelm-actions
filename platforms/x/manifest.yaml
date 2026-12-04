@@ -9,9 +9,42 @@ actions:
   heartbeat:
     path: "actions/_heartbeat.mjs"
     tags: ["Maintenance", "Social"]
+    title: Check login state
+    description: Read authentication state on the platform without submitting content.
+    fields: {}
   search:
     path: "actions/_search.mjs"
     tags: ["Research", "Social"]
+    title: Search posts
+    description: Read authenticated X search results with optional date filters.
+    fields:
+      query:
+        type: string
+        description: Search query.
+        required: true
+        min_chars: 1
+        max_chars: 400
+      mode:
+        type: enum
+        description: Search mode.
+        values:
+        - latest
+        - top
+        default: latest
+      since:
+        type: string
+        description: Inclusive YYYY-MM-DD.
+      until:
+        type: string
+        description: Exclusive YYYY-MM-DD.
+      max_posts:
+        type: integer
+        description: Maximum returned posts (clamped to 1–100).
+        default: 40
+      scrolls:
+        type: integer
+        description: Scroll attempts (clamped to 0–25).
+        default: 12
 keep_alive:
   action: heartbeat
   interval_minutes: 30

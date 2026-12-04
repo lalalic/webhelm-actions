@@ -6,15 +6,224 @@ actions:
   post:
     path: "actions/_post.mjs"
     tags: ["Publishing", "Social"]
+    title: Publish or draft note
+    description: Create an XHS image or video note; publish only when action is publish.
+    notes: Media size, formats, duration and operation-specific requirements are checked by the Action or site; declared limits are not all enforced by the generic validator.
+    fields: &post_fields
+      title:
+        cli: --title
+        required: true
+        type: string
+        max_chars: 20
+        implemented: true
+        description: Post title.
+      body:
+        cli: --body
+        required: true
+        type: string
+        max_chars: 1000
+        implemented: true
+        description: Note body.
+      tags:
+        cli: --tags
+        required: false
+        type: string_list
+        max_count: 5
+        implemented: true
+        render: 'append as #tag'
+        description: Discovery tags.
+      publish:
+        cli: --publish
+        required: false
+        type: boolean
+        default: false
+        implemented: false
+        description: Legacy field; use action=publish instead.
+      collection:
+        required: false
+        type: string
+        max_chars: 20
+        implemented: true
+        description: Collection name.
+      collection_description:
+        required: false
+        type: string
+        max_chars: 50
+        implemented: true
+        description: Collection description.
+      video:
+        type: file
+        description: Local video path.
+      action:
+        type: string
+        description: Set to publish for final publication; otherwise save draft.
+      mode:
+        type: string
+        description: Use video for video upload or image for image upload.
+        default: image
+      images:
+        type: string_list
+        description: Local image paths.
+        max_count: 18
+      image:
+        type: file
+        description: Single local image path alternative.
+    media: &post_media
+      modes:
+      - video
+      - images
+      video:
+        required_when_mode: video
+        formats:
+        - mp4
+      images:
+        required_when_mode: images
+        formats:
+        - jpg
+        - png
+        - webp
+        max_count: 18
+      mutually_exclusive:
+      - video
+      - images
   manage:
     path: "actions/_manage.mjs"
     tags: ["Publishing", "Social"]
+    title: Manage existing note
+    description: Read status, update a note or inspect/write comments using a resolved note target.
+    fields:
+      operation:
+        type: string
+        description: Requested note operation.
+        required: true
+      note_id:
+        type: string
+        description: Note identifier.
+      title:
+        type: string
+        description: Exact current title.
+      new_title:
+        type: string
+        description: Updated title.
+      body:
+        type: string
+        description: Updated note body.
+      images:
+        type: string_list
+        description: Replacement image paths.
+      video:
+        type: file
+        description: Replacement video path.
+      limit:
+        type: integer
+        description: Comment read limit.
+      text:
+        type: string
+        description: Comment or reply text.
+      comment_id:
+        type: string
+        description: Comment identifier.
+      comment_index:
+        type: integer
+        description: Comment index.
+    notes: Operation-specific target and write requirements are checked by the Action.
   heartbeat:
     path: "actions/_heartbeat.mjs"
     tags: ["Maintenance", "Social"]
+    title: Check login state
+    description: Read authentication state on the platform without submitting content.
+    fields: {}
   research:
     path: "actions/_research.mjs"
     tags: ["Research", "Social"]
+    title: Research notes
+    description: Read collections, followed-author notes, an individual note or a study batch with evidence-labelled metrics.
+    fields:
+      operation:
+        type: enum
+        description: Research operation.
+        values:
+        - collections
+        - author
+        - post
+        - study
+        - batch
+        default: collections
+      author_name:
+        type: string
+        description: Exact followed display name.
+        max_chars: 100
+      account_url:
+        type: string
+        description: Profile URL for study.
+      scan_limit:
+        type: integer
+        description: Maximum candidate notes.
+        minimum: 1
+        maximum: 60
+        default: 20
+      comment_limit:
+        type: integer
+        description: Maximum sampled comments.
+        minimum: 1
+        maximum: 100
+      min_comments_exclusive:
+        type: integer
+        description: Minimum visible comment threshold (exclusive).
+        minimum: 0
+        default: 1000
+      detail_wait_ms:
+        type: integer
+        description: Detail-page wait milliseconds.
+        minimum: 1000
+        maximum: 30000
+      media_wait_ms:
+        type: integer
+        description: Media observation wait milliseconds.
+        minimum: 0
+        maximum: 15000
+      note_id:
+        type: string
+        description: Note ID.
+      note_url:
+        type: string
+        description: XHS note URL.
+      learning_focus:
+        type: string
+        description: Editing, vlog or general study focus.
+        default: general
+      study_limit:
+        type: integer
+        description: Study notes limit.
+        minimum: 1
+        maximum: 12
+        default: 5
+      include_media_url:
+        type: boolean
+        description: Include observed media URL.
+      download_media:
+        type: boolean
+        description: Download media for post or study.
+      download_limit:
+        type: integer
+        description: Maximum downloads.
+        minimum: 1
+        maximum: 8
+        default: 2
+      output_dir:
+        type: string
+        description: Absolute download directory.
+      max_media_mb:
+        type: integer
+        description: Maximum media MB.
+        minimum: 1
+        maximum: 1024
+      download_timeout_ms:
+        type: integer
+        description: Download timeout milliseconds.
+        minimum: 1000
+        maximum: 180000
+    notes: Author, account and note targets depend on operation; the Action checks conditional requirements.
 verification:
   status: migrated_unverified
   last_verified: null
@@ -46,60 +255,8 @@ flows:
 display_name: Xiaohongshu
 aliases:
 - xiaohongshu
-media:
-  modes:
-  - video
-  - images
-  video:
-    required_when_mode: video
-    formats:
-    - mp4
-  images:
-    required_when_mode: images
-    formats:
-    - jpg
-    - png
-    - webp
-    max_count: 18
-  mutually_exclusive:
-  - video
-  - images
-fields:
-  title:
-    cli: --title
-    required: true
-    type: string
-    max_chars: 20
-    implemented: true
-  body:
-    cli: --body
-    required: true
-    type: string
-    max_chars: 1000
-    implemented: true
-  tags:
-    cli: --tags
-    required: false
-    type: string_list
-    max_count: 5
-    implemented: true
-    render: 'append as #tag'
-  publish:
-    cli: --publish
-    required: false
-    type: boolean
-    default: false
-    implemented: true
-  collection:
-    required: false
-    type: string
-    max_chars: 20
-    implemented: true
-  collection_description:
-    required: false
-    type: string
-    max_chars: 50
-    implemented: true
+media: *post_media
+fields: *post_fields
 capabilities:
   draft: true
   publish: true

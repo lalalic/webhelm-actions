@@ -10,39 +10,71 @@
       "actions": [
         {
           "name": "open-editor",
-          "title": "open-editor",
+          "title": "Open editor",
+          "description": "Open the CapCut web editor in a managed browser tab.",
           "tags": [
             "Creative",
             "Video"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {}
         },
         {
           "name": "inspect-editor",
-          "title": "inspect-editor",
+          "title": "Inspect editor",
+          "description": "Inspect the current CapCut page and report visible editor controls.",
           "tags": [
             "Inspection",
             "Video"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {}
         },
         {
           "name": "models",
-          "title": "models",
+          "title": "List generation models",
+          "description": "Read available image and video generation models.",
           "tags": [
             "Creative",
             "Video"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {}
         },
         {
           "name": "generate",
-          "title": "generate",
+          "title": "Generate media",
+          "description": "Prepare or explicitly confirm a CapCut image or video generation.",
           "tags": [
             "Creative",
             "Video"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "prompt": {
+              "type": "string",
+              "description": "Generation prompt.",
+              "required": true
+            },
+            "media_type": {
+              "type": "enum",
+              "description": "Media kind.",
+              "required": true,
+              "values": [
+                "image",
+                "video"
+              ]
+            },
+            "model": {
+              "type": "string",
+              "description": "Exact available model name."
+            },
+            "confirm_generation": {
+              "type": "boolean",
+              "description": "Explicitly authorize generation."
+            }
+          },
+          "notes": "Inspect available models before choosing; do not confirm paid generation without authorization."
         }
       ]
     },
@@ -55,120 +87,374 @@
       "actions": [
         {
           "name": "identify",
-          "title": "identify",
+          "title": "Identify current conversation",
+          "description": "Find the calling conversation by its exact structured marker.",
           "tags": [
             "Research",
             "AI"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "id": {
+              "type": "string",
+              "description": "Unique marker of 16–128 letters, digits, underscores or hyphens.",
+              "required": true,
+              "min_chars": 16,
+              "max_chars": 128
+            }
+          }
         },
         {
           "name": "validate",
-          "title": "validate",
+          "title": "Validate ChatGPT readiness",
+          "description": "Navigate to the requested ChatGPT scope and inspect Send readiness without submitting.",
           "tags": [
             "Inspection",
             "AI"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "project_id": {
+              "type": "string",
+              "description": "ChatGPT project identifier, if using a project."
+            },
+            "thread_id": {
+              "type": "string",
+              "description": "Existing conversation identifier."
+            },
+            "temporary": {
+              "type": "boolean",
+              "description": "Use temporary chat."
+            }
+          }
         },
         {
           "name": "submit-thread",
-          "title": "submit-thread",
+          "title": "Submit to project thread",
+          "description": "Submit a prompt and optional attachments to an existing project conversation.",
           "tags": [
             "AI",
             "Automation"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "project_id": {
+              "type": "string",
+              "description": "Existing project ID.",
+              "required": true
+            },
+            "thread_id": {
+              "type": "string",
+              "description": "Existing thread ID.",
+              "required": true
+            },
+            "prompt": {
+              "type": "string",
+              "description": "Prompt text."
+            },
+            "file": {
+              "type": "string_list",
+              "description": "Absolute local attachment paths."
+            },
+            "app": {
+              "type": "string",
+              "description": "Optional structured app mention."
+            }
+          }
         },
         {
           "name": "temporary-submit",
-          "title": "temporary-submit",
+          "title": "Submit temporary chat",
+          "description": "Submit a prompt in temporary chat and manage only its owned tabs.",
           "tags": [
             "AI",
             "Automation"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "prompt": {
+              "type": "string",
+              "description": "Prompt text.",
+              "required": true
+            },
+            "file": {
+              "type": "string_list",
+              "description": "Absolute local attachment paths."
+            },
+            "close_policy": {
+              "type": "string",
+              "description": "Owned-tab cleanup policy; never keeps the tab after success."
+            }
+          }
         },
         {
           "name": "thread-turn",
-          "title": "thread-turn",
+          "title": "Send to thread URL",
+          "description": "Submit a turn using an existing ChatGPT conversation URL.",
           "tags": [
             "AI",
             "Automation"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "thread_url": {
+              "type": "string",
+              "description": "Existing ChatGPT conversation URL.",
+              "required": true
+            },
+            "prompt": {
+              "type": "string",
+              "description": "Prompt text."
+            },
+            "file": {
+              "type": "string_list",
+              "description": "Absolute local attachment paths."
+            },
+            "app": {
+              "type": "string",
+              "description": "Optional structured app mention."
+            },
+            "target_id": {
+              "type": "string",
+              "description": "Optional owned target ID."
+            },
+            "result_timeout": {
+              "type": "number",
+              "description": "Result wait timeout."
+            }
+          }
         },
         {
           "name": "new-turn",
-          "title": "new-turn",
+          "title": "Send new turn",
+          "description": "Submit a single turn to a known conversation; queued when invoked without a caller Session.",
           "tags": [
             "AI",
             "Automation"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "project_id": {
+              "type": "string",
+              "description": "ChatGPT project identifier, if using a project."
+            },
+            "message": {
+              "type": "string",
+              "description": "User message."
+            },
+            "enforcement_context": {
+              "type": "string",
+              "description": "Optional delivery enforcement context."
+            },
+            "app": {
+              "type": "string",
+              "description": "Optional structured app mention."
+            },
+            "model_choice": {
+              "type": "string",
+              "description": "Requested model."
+            },
+            "thinking_level": {
+              "type": "string",
+              "description": "Requested thinking level.",
+              "default": "high"
+            },
+            "thread_id": {
+              "type": "string",
+              "description": "Existing thread ID.",
+              "required": true
+            },
+            "file": {
+              "type": "string_list",
+              "description": "Absolute local attachment paths."
+            }
+          },
+          "notes": "Provide message or file. Queue routing is determined by the caller Session; queue_prefilled is internal."
         },
         {
           "name": "get-thread-state",
-          "title": "get-thread-state",
+          "title": "Get thread state",
+          "description": "Read the state of the specified ChatGPT thread via WebMCP or its fallback.",
           "tags": [
             "Inspection",
             "AI"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "thread_id": {
+              "type": "string",
+              "description": "Existing thread ID.",
+              "required": true
+            }
+          }
         },
         {
           "name": "stop-conversation",
-          "title": "stop-conversation",
+          "title": "Stop conversation",
+          "description": "Request stop for the specified conversation after verifying the thread.",
           "tags": [
             "AI",
             "Automation"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "thread_id": {
+              "type": "string",
+              "description": "Existing thread ID.",
+              "required": true
+            }
+          }
         },
         {
           "name": "validate-new-turn-ready",
-          "title": "validate-new-turn-ready",
+          "title": "Check queued turn readiness",
+          "description": "Check the target thread and enabled Send control without sending.",
           "tags": [
             "Inspection",
             "AI"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "thread_id": {
+              "type": "string",
+              "description": "Existing thread ID.",
+              "required": true
+            },
+            "message": {
+              "type": "string",
+              "description": "User message."
+            },
+            "enforcement_context": {
+              "type": "string",
+              "description": "Optional delivery enforcement context."
+            }
+          }
         },
         {
           "name": "new-thread",
-          "title": "new-thread",
+          "title": "Start new conversation",
+          "description": "Create a ChatGPT conversation and submit its first message once.",
           "tags": [
             "AI",
             "Automation"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "project_id": {
+              "type": "string",
+              "description": "ChatGPT project identifier, if using a project."
+            },
+            "message": {
+              "type": "string",
+              "description": "Initial message.",
+              "required": true
+            },
+            "enforcement_context": {
+              "type": "string",
+              "description": "Optional delivery enforcement context."
+            },
+            "app": {
+              "type": "string",
+              "description": "Optional structured app mention."
+            },
+            "model_choice": {
+              "type": "string",
+              "description": "Requested model."
+            },
+            "thinking_level": {
+              "type": "string",
+              "description": "Requested thinking level.",
+              "default": "high"
+            },
+            "source_thread_id": {
+              "type": "string",
+              "description": "Optional provenance conversation ID."
+            },
+            "temporary": {
+              "type": "boolean",
+              "description": "Use temporary chat; incompatible with project_id.",
+              "default": false
+            },
+            "recover_thread_receipt": {
+              "type": "boolean",
+              "description": "Allow pending receipt recovery when durable thread ID is unavailable."
+            }
+          },
+          "notes": "Only chat mode is supported; a successful Send is not automatically retried."
         },
         {
           "name": "project-setup",
-          "title": "project-setup",
+          "title": "Set up project",
+          "description": "Create or configure a ChatGPT project with instructions and an optional initial thread.",
           "tags": [
             "AI",
             "Development"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "project_name": {
+              "type": "string",
+              "description": "Project name.",
+              "required": true
+            },
+            "instructions": {
+              "type": "string",
+              "description": "Project instructions.",
+              "required": true
+            },
+            "initial_prompt": {
+              "type": "string",
+              "description": "Prompt text."
+            },
+            "thread_title_hint": {
+              "type": "string",
+              "description": "Requested thread title hint."
+            }
+          }
         },
         {
           "name": "bootstrap-start",
-          "title": "bootstrap-start",
+          "title": "Start bootstrap",
+          "description": "Open a ChatGPT composer and submit supplied bootstrap instructions.",
           "tags": [
             "AI",
             "Development"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "instructions": {
+              "type": "string",
+              "description": "Bootstrap instructions.",
+              "required": true
+            }
+          }
         },
         {
           "name": "mcp-app",
-          "title": "mcp-app",
+          "title": "Manage MCP app",
+          "description": "Inspect, open or refresh tools for a named ChatGPT app.",
           "tags": [
             "AI",
             "Development"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "app_name": {
+              "type": "string",
+              "description": "Exact app name.",
+              "required": true
+            },
+            "operation": {
+              "type": "enum",
+              "description": "Requested app operation.",
+              "values": [
+                "status",
+                "open",
+                "refresh-tools"
+              ],
+              "default": "status"
+            }
+          }
         }
       ]
     },
@@ -181,12 +467,57 @@
       "actions": [
         {
           "name": "chrome-web-store",
-          "title": "chrome-web-store",
+          "title": "Manage Chrome Web Store item",
+          "description": "Inspect, prepare or update developer console listings and packages; guarded submission requires explicit intent.",
           "tags": [
             "Browser",
             "Development"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "action": {
+              "type": "string",
+              "description": "Requested developer console operation.",
+              "required": true
+            },
+            "item_id": {
+              "type": "string",
+              "description": "Existing Chrome Web Store item ID."
+            },
+            "product_name": {
+              "type": "string",
+              "description": "Product name."
+            },
+            "expected_version": {
+              "type": "string",
+              "description": "Expected package version."
+            },
+            "public_listing_url": {
+              "type": "string",
+              "description": "Public listing URL."
+            },
+            "listing_url": {
+              "type": "string",
+              "description": "Developer listing URL."
+            },
+            "package_path": {
+              "type": "file",
+              "description": "Local extension package."
+            },
+            "market_package": {
+              "type": "object",
+              "description": "Listing metadata, including title, short_description, long_description and support_url for update-listing."
+            },
+            "commit": {
+              "type": "boolean",
+              "description": "Explicitly allow mutations."
+            },
+            "allow_external_submit": {
+              "type": "boolean",
+              "description": "Explicitly authorize external review submission."
+            }
+          },
+          "notes": "Operations and nested listing assets are conditional; consult the README for exact workflows."
         }
       ]
     },
@@ -199,21 +530,93 @@
       "actions": [
         {
           "name": "new-thread",
-          "title": "new-thread",
+          "title": "Start new conversation",
+          "description": "Submit or resume a claude conversation using the shared lifecycle helper.",
           "tags": [
             "AI",
             "Automation"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "message": {
+              "type": "string",
+              "description": "User message; required for a new send."
+            },
+            "thread_id": {
+              "type": "string",
+              "description": "Existing conversation identifier."
+            },
+            "resume": {
+              "type": "boolean",
+              "description": "Resume observing the conversation instead of sending a new turn."
+            },
+            "wait": {
+              "type": "boolean",
+              "description": "Wait for assistant response; false returns the submission receipt."
+            },
+            "timeout_seconds": {
+              "type": "integer",
+              "description": "Response timeout in seconds.",
+              "minimum": 1,
+              "maximum": 300,
+              "default": 90
+            },
+            "response_format": {
+              "type": "enum",
+              "description": "Requested answer representation.",
+              "values": [
+                "text",
+                "json"
+              ],
+              "default": "text"
+            }
+          },
+          "notes": "The implementation checks required message/thread identity according to resume and delivery mode. Project and temporary modes are not supported for normal sends."
         },
         {
           "name": "new-turn",
-          "title": "new-turn",
+          "title": "Send new turn",
+          "description": "Submit or resume a claude conversation using the shared lifecycle helper.",
           "tags": [
             "AI",
             "Automation"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "message": {
+              "type": "string",
+              "description": "User message; required for a new send."
+            },
+            "thread_id": {
+              "type": "string",
+              "description": "Existing conversation identifier."
+            },
+            "resume": {
+              "type": "boolean",
+              "description": "Resume observing the conversation instead of sending a new turn."
+            },
+            "wait": {
+              "type": "boolean",
+              "description": "Wait for assistant response; false returns the submission receipt."
+            },
+            "timeout_seconds": {
+              "type": "integer",
+              "description": "Response timeout in seconds.",
+              "minimum": 1,
+              "maximum": 300,
+              "default": 90
+            },
+            "response_format": {
+              "type": "enum",
+              "description": "Requested answer representation.",
+              "values": [
+                "text",
+                "json"
+              ],
+              "default": "text"
+            }
+          },
+          "notes": "The implementation checks required message/thread identity according to resume and delivery mode. Project and temporary modes are not supported for normal sends."
         }
       ]
     },
@@ -226,12 +629,14 @@
       "actions": [
         {
           "name": "heartbeat",
-          "title": "heartbeat",
+          "title": "Check Cloudflare login",
+          "description": "Read the signed-in Cloudflare dashboard state without making changes.",
           "tags": [
             "Maintenance",
             "Development"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {}
         }
       ]
     },
@@ -244,39 +649,158 @@
       "actions": [
         {
           "name": "validate",
-          "title": "validate",
+          "title": "Check DeepSeek readiness",
+          "description": "Inspect the composer and image attachment support.",
           "tags": [
             "Inspection",
             "AI"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {}
         },
         {
           "name": "understand-image",
-          "title": "understand-image",
+          "title": "Understand image",
+          "description": "Submit a local image for interpretation or resume a previous image response.",
           "tags": [
             "AI",
             "Automation"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "image": {
+              "type": "file",
+              "description": "Absolute local image path for a new request."
+            },
+            "prompt": {
+              "type": "string",
+              "description": "Prompt text."
+            },
+            "resume": {
+              "type": "boolean",
+              "description": "Resume existing response."
+            },
+            "screenshot_path": {
+              "type": "file",
+              "description": "Optional local screenshot output path."
+            }
+          }
         },
         {
           "name": "new-thread",
-          "title": "new-thread",
+          "title": "Start new conversation",
+          "description": "Submit or resume a deepseek conversation using the shared lifecycle helper.",
           "tags": [
             "AI",
             "Automation"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "message": {
+              "type": "string",
+              "description": "User message; required for a new send."
+            },
+            "thread_id": {
+              "type": "string",
+              "description": "Existing conversation identifier."
+            },
+            "resume": {
+              "type": "boolean",
+              "description": "Resume observing the conversation instead of sending a new turn."
+            },
+            "wait": {
+              "type": "boolean",
+              "description": "Wait for assistant response; false returns the submission receipt."
+            },
+            "timeout_seconds": {
+              "type": "integer",
+              "description": "Response timeout in seconds.",
+              "minimum": 1,
+              "maximum": 600,
+              "default": 120
+            },
+            "response_format": {
+              "type": "enum",
+              "description": "Requested answer representation.",
+              "values": [
+                "text",
+                "json"
+              ],
+              "default": "text"
+            },
+            "source_thread_id": {
+              "type": "string",
+              "description": "Optional conversation provenance."
+            },
+            "image": {
+              "type": "file",
+              "description": "Absolute local image path."
+            },
+            "min_answer_count": {
+              "type": "integer",
+              "description": "Minimum observed answer count when resuming.",
+              "minimum": 0
+            }
+          },
+          "notes": "The implementation checks required message/thread identity according to resume and delivery mode. Project and temporary modes are not supported for normal sends."
         },
         {
           "name": "new-turn",
-          "title": "new-turn",
+          "title": "Send new turn",
+          "description": "Submit or resume a deepseek conversation using the shared lifecycle helper.",
           "tags": [
             "AI",
             "Automation"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "message": {
+              "type": "string",
+              "description": "User message; required for a new send."
+            },
+            "thread_id": {
+              "type": "string",
+              "description": "Existing conversation identifier."
+            },
+            "resume": {
+              "type": "boolean",
+              "description": "Resume observing the conversation instead of sending a new turn."
+            },
+            "wait": {
+              "type": "boolean",
+              "description": "Wait for assistant response; false returns the submission receipt."
+            },
+            "timeout_seconds": {
+              "type": "integer",
+              "description": "Response timeout in seconds.",
+              "minimum": 1,
+              "maximum": 600,
+              "default": 120
+            },
+            "response_format": {
+              "type": "enum",
+              "description": "Requested answer representation.",
+              "values": [
+                "text",
+                "json"
+              ],
+              "default": "text"
+            },
+            "source_thread_id": {
+              "type": "string",
+              "description": "Optional conversation provenance."
+            },
+            "image": {
+              "type": "file",
+              "description": "Absolute local image path."
+            },
+            "min_answer_count": {
+              "type": "integer",
+              "description": "Minimum observed answer count when resuming.",
+              "minimum": 0
+            }
+          },
+          "notes": "The implementation checks required message/thread identity according to resume and delivery mode. Project and temporary modes are not supported for normal sends."
         }
       ]
     },
@@ -290,57 +814,194 @@
       "actions": [
         {
           "name": "inspect",
-          "title": "inspect",
+          "title": "Inspect Rodin workspace",
+          "description": "Read the current Rodin workspace controls and state.",
           "tags": [
             "Inspection",
             "3D"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {}
         },
         {
           "name": "assets",
-          "title": "assets",
+          "title": "List Rodin assets",
+          "description": "Inspect the asset library and optionally scroll to load cards.",
           "tags": [
             "Creative",
             "3D"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "navigate": {
+              "type": "boolean",
+              "description": "Navigate to Mine if needed.",
+              "default": true
+            },
+            "scroll": {
+              "type": "boolean",
+              "description": "Scroll if assets are not loaded.",
+              "default": true
+            }
+          }
         },
         {
           "name": "configure",
-          "title": "configure",
+          "title": "Configure Rodin generation",
+          "description": "Select the generation thinking effort and agentic setting.",
           "tags": [
             "Creative",
             "3D"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "effort": {
+              "type": "enum",
+              "description": "Gen-2.5 thinking effort.",
+              "required": true,
+              "values": [
+                "Extreme-Low",
+                "Low",
+                "Medium",
+                "High",
+                "Extreme-High"
+              ]
+            },
+            "agentic": {
+              "type": "boolean",
+              "description": "Agentic generation setting."
+            }
+          }
         },
         {
           "name": "references",
-          "title": "references",
+          "title": "Upload reference images",
+          "description": "Upload one to five absolute image paths as Rodin references.",
           "tags": [
             "Creative",
             "3D"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "files": {
+              "type": "string_list",
+              "description": "Absolute JPEG, PNG or WebP reference paths.",
+              "required": true,
+              "max_count": 5
+            }
+          }
         },
         {
           "name": "editing",
-          "title": "editing",
+          "title": "Open 3D editing",
+          "description": "Open Rodin 3D Editing and inspect the resulting panel.",
           "tags": [
             "Creative",
             "3D"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {}
         },
         {
           "name": "toyalive-model",
-          "title": "toyalive-model",
+          "title": "Manage ToyAlive model",
+          "description": "Run or inspect a ToyAlive model candidate, rig it or explicitly approve publication.",
           "tags": [
             "Creative",
             "3D"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "operation": {
+              "type": "enum",
+              "description": "ToyAlive model operation.",
+              "values": [
+                "run",
+                "status",
+                "publish",
+                "rig"
+              ],
+              "default": "run"
+            },
+            "candidate_id": {
+              "type": "string",
+              "description": "Candidate identifier."
+            },
+            "check_site": {
+              "type": "boolean",
+              "description": "Check the current site state."
+            },
+            "public_model_approved": {
+              "type": "boolean",
+              "description": "Explicit approval for publishing to public model storage."
+            },
+            "source_usdz": {
+              "type": "file",
+              "description": "Local USDZ source path."
+            },
+            "title": {
+              "type": "string",
+              "description": "Model title."
+            },
+            "detail": {
+              "type": "string",
+              "description": "Model detail."
+            },
+            "source_effort": {
+              "type": "string",
+              "description": "External source effort."
+            },
+            "effort": {
+              "type": "string",
+              "description": "Generation effort.",
+              "default": "High"
+            },
+            "agentic": {
+              "type": "boolean",
+              "description": "Agentic setting."
+            },
+            "face": {
+              "type": "string",
+              "description": "Face policy."
+            },
+            "body": {
+              "type": "string",
+              "description": "Body policy."
+            },
+            "motion": {
+              "type": "string",
+              "description": "Motion policy."
+            },
+            "animation": {
+              "type": "string",
+              "description": "Animation selection."
+            },
+            "photos": {
+              "type": "string_list",
+              "description": "Reference photo paths."
+            },
+            "reference_photo": {
+              "type": "file",
+              "description": "Reference photo path."
+            },
+            "prompt": {
+              "type": "string",
+              "description": "Prompt text."
+            },
+            "confirm_generation": {
+              "type": "boolean",
+              "description": "Confirm generation."
+            },
+            "confirm_rig_credits": {
+              "type": "boolean",
+              "description": "Confirm rigging credits."
+            },
+            "max_credits": {
+              "type": "number",
+              "description": "Credit ceiling."
+            }
+          },
+          "notes": "Operation-specific inputs, credit authorization and public-file approval are enforced by the Action."
         }
       ]
     },
@@ -353,57 +1014,105 @@
       "actions": [
         {
           "name": "find",
-          "title": "find",
+          "title": "Find title",
+          "description": "Search IYF for matching titles.",
           "tags": [
             "Research",
             "Video"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "query": {
+              "type": "string",
+              "description": "Title query.",
+              "required": true,
+              "max_chars": 80
+            }
+          }
         },
         {
           "name": "search",
-          "title": "search",
+          "title": "Search titles",
+          "description": "Search IYF for matching titles.",
           "tags": [
             "Research",
             "Video"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "query": {
+              "type": "string",
+              "description": "Title query.",
+              "required": true,
+              "max_chars": 80
+            }
+          }
         },
         {
           "name": "episodes",
-          "title": "episodes",
+          "title": "List episodes",
+          "description": "Read the episode list for an IYF show.",
           "tags": [
             "Video",
             "Entertainment"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "show_id": {
+              "type": "string",
+              "description": "Valid IYF show identifier.",
+              "required": true
+            }
+          }
         },
         {
           "name": "open",
-          "title": "open",
+          "title": "Open show",
+          "description": "Open the specified IYF desktop play page.",
           "tags": [
             "Video",
             "Entertainment"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "url": {
+              "type": "string",
+              "description": "IYF desktop play URL.",
+              "required": true
+            }
+          }
         },
         {
           "name": "resolve",
-          "title": "resolve",
+          "title": "Resolve media",
+          "description": "Inspect media resources from the requested IYF show or episode.",
           "tags": [
             "Inspection",
             "Video"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "show_id": {
+              "type": "string",
+              "description": "IYF show ID.",
+              "required": true
+            },
+            "episode_id": {
+              "type": "string",
+              "description": "Optional episode ID."
+            }
+          }
         },
         {
           "name": "home",
-          "title": "home",
+          "title": "Browse home catalog",
+          "description": "Read the IYF home catalog.",
           "tags": [
             "Video",
             "Entertainment"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {}
         }
       ]
     },
@@ -416,12 +1125,25 @@
       "actions": [
         {
           "name": "meeting",
-          "title": "meeting",
+          "title": "Manage Teams meeting",
+          "description": "Read meeting state, start an instant meeting or leave.",
           "tags": [
             "Communication",
             "Productivity"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "action": {
+              "type": "enum",
+              "description": "Meeting operation.",
+              "values": [
+                "start-instant-meeting",
+                "status",
+                "leave"
+              ],
+              "default": "status"
+            }
+          }
         }
       ]
     },
@@ -434,11 +1156,29 @@
       "actions": [
         {
           "name": "metadata",
-          "title": "metadata",
+          "title": "Inspect ReelShort metadata",
+          "description": "Read and cross-check title and series metadata on provider and official pages.",
           "tags": [
             "Research"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "provider_url": {
+              "type": "string",
+              "description": "Provider series URL.",
+              "required": true
+            },
+            "official_url": {
+              "type": "string",
+              "description": "Official ReelShort series URL.",
+              "required": true
+            },
+            "expected_title": {
+              "type": "string",
+              "description": "Expected series title.",
+              "required": true
+            }
+          }
         }
       ]
     },
@@ -451,30 +1191,53 @@
       "actions": [
         {
           "name": "library",
-          "title": "library",
+          "title": "Inspect library",
+          "description": "Read the signed-in Spotify Web library.",
           "tags": [
             "Music",
             "Entertainment"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {}
         },
         {
           "name": "search",
-          "title": "search",
+          "title": "Search Spotify",
+          "description": "Search the Spotify Web catalog.",
           "tags": [
             "Research",
             "Music"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "query": {
+              "type": "string",
+              "description": "Nonempty search query.",
+              "required": true,
+              "max_chars": 120
+            }
+          }
         },
         {
           "name": "play",
-          "title": "play",
+          "title": "Prepare playback",
+          "description": "Open a Spotify media URL; start playback only with explicit confirmation.",
           "tags": [
             "Music",
             "Entertainment"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "url": {
+              "type": "string",
+              "description": "Spotify media URL.",
+              "required": true
+            },
+            "confirm_playback": {
+              "type": "boolean",
+              "description": "Explicitly start playback."
+            }
+          }
         }
       ]
     },
@@ -488,39 +1251,169 @@
       "actions": [
         {
           "name": "post",
-          "title": "post",
+          "title": "Publish video",
+          "description": "Upload and publish a video after identity, duplicate and publication authorization checks.",
           "tags": [
             "Publishing",
             "Social"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "caption": {
+              "cli": "--caption",
+              "required": true,
+              "type": "string",
+              "max_chars_including_tags": 4000,
+              "implemented": true,
+              "description": "Video caption."
+            },
+            "tags": {
+              "cli": "--tags",
+              "required": false,
+              "type": "string_list",
+              "max_count": 10,
+              "implemented": true,
+              "render": "append as #tag",
+              "description": "Discovery tags."
+            },
+            "cover": {
+              "cli": "--cover",
+              "required": false,
+              "type": "file",
+              "implemented": false,
+              "status": "cli_only",
+              "note": "The migrated CLI validates the file but the browser body does not currently apply it.",
+              "description": "Local cover file; not currently applied."
+            },
+            "visibility": {
+              "cli": "--visibility",
+              "required": true,
+              "type": "enum",
+              "values": [
+                "public",
+                "friends",
+                "private"
+              ],
+              "implemented": true,
+              "description": "Publication visibility."
+            },
+            "allow_comments": {
+              "cli": "--no-comments",
+              "required": false,
+              "type": "boolean",
+              "default": true,
+              "implemented": true,
+              "description": "Allow comments."
+            },
+            "allow_duets": {
+              "cli": "--no-duets",
+              "required": false,
+              "type": "boolean",
+              "default": true,
+              "implemented": true,
+              "description": "Allow duets."
+            },
+            "allow_stitch": {
+              "cli": "--no-stitch",
+              "required": false,
+              "type": "boolean",
+              "default": true,
+              "implemented": true,
+              "description": "Allow stitch."
+            },
+            "video": {
+              "type": "file",
+              "description": "Local video path.",
+              "required": true
+            },
+            "confirm_publish": {
+              "type": "boolean",
+              "description": "Explicitly authorize publication; must be true.",
+              "required": true,
+              "strict": true
+            },
+            "publication_attempt_id": {
+              "type": "string",
+              "description": "Unique publication attempt identifier.",
+              "required": true,
+              "max_chars": 128
+            },
+            "expected_account": {
+              "type": "string",
+              "description": "Expected destination account/channel ID.",
+              "required": true
+            },
+            "creative_revision_id": {
+              "type": "string",
+              "description": "Optional upstream creative revision ID."
+            },
+            "video_sha256": {
+              "type": "string",
+              "description": "Optional expected upload hash."
+            }
+          },
+          "media": {
+            "modes": [
+              "video"
+            ],
+            "video": {
+              "required": true,
+              "formats": [
+                "mp4"
+              ],
+              "max_size_gb": 10,
+              "max_duration_minutes": 10
+            }
+          },
+          "notes": "Media size, formats, duration and operation-specific requirements are checked by the Action or site; declared limits are not all enforced by the generic validator."
         },
         {
           "name": "inspect",
-          "title": "inspect",
+          "title": "Inspect creator account",
+          "description": "Inspect the signed-in creator account and check an optional expected identity.",
           "tags": [
             "Inspection",
             "Social"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "expected_handle": {
+              "type": "string",
+              "description": "Expected creator account identity."
+            }
+          }
         },
         {
           "name": "monitor",
-          "title": "monitor",
+          "title": "Monitor published content",
+          "description": "Read visible creator inventory for reconciliation without publishing.",
           "tags": [
             "Publishing",
             "Social"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "mode": {
+              "type": "string",
+              "description": "Inventory mode.",
+              "default": "posts"
+            },
+            "expected_handle": {
+              "type": "string",
+              "description": "Expected creator account identity."
+            }
+          }
         },
         {
           "name": "heartbeat",
-          "title": "heartbeat",
+          "title": "Check login state",
+          "description": "Read authentication state on the platform without submitting content.",
           "tags": [
             "Maintenance",
             "Social"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {}
         }
       ]
     },
@@ -534,30 +1427,143 @@
       "actions": [
         {
           "name": "post",
-          "title": "post",
+          "title": "Publish or draft video",
+          "description": "Upload a video and save a draft or publish on WeChat Channels.",
           "tags": [
             "Publishing",
             "Social"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "desc": {
+              "cli": "--desc",
+              "required": true,
+              "type": "string",
+              "max_chars": 1000,
+              "implemented": true,
+              "description": "Post description."
+            },
+            "title": {
+              "cli": "--title",
+              "required": true,
+              "type": "string",
+              "min_chars": 6,
+              "max_chars": 16,
+              "implemented": true,
+              "meaning": "short title",
+              "note": "Live creator UI on 2026-10-04 kept Publish disabled until a valid short title was provided.",
+              "description": "Post title."
+            },
+            "tags": {
+              "cli": "--tags",
+              "required": false,
+              "type": "string_list",
+              "implemented": true,
+              "render": "append as #tag",
+              "description": "Discovery tags."
+            },
+            "publish": {
+              "cli": "--publish",
+              "required": false,
+              "type": "boolean",
+              "default": false,
+              "implemented": true,
+              "description": "Publish rather than save draft."
+            },
+            "draft": {
+              "cli": "--draft",
+              "required": false,
+              "type": "boolean",
+              "default": true,
+              "implemented": true,
+              "note": "default behavior already saves draft when --publish is absent",
+              "description": "Draft intent."
+            },
+            "status": {
+              "cli": "status",
+              "required": false,
+              "type": "operation",
+              "implemented": true,
+              "verified": false,
+              "target_fields": [
+                "post_id",
+                "title",
+                "desc"
+              ],
+              "values": [
+                "published",
+                "reviewing",
+                "rejected",
+                "draft",
+                "unknown",
+                "not_found"
+              ],
+              "description": "Legacy manager status operation."
+            },
+            "video": {
+              "type": "file",
+              "description": "Local video path.",
+              "required": true
+            }
+          },
+          "media": {
+            "modes": [
+              "video"
+            ],
+            "video": {
+              "required": true,
+              "formats": [
+                "mp4"
+              ],
+              "codec_hint": "H.264",
+              "max_size_gb": 20,
+              "max_duration_hours": 8
+            }
+          },
+          "notes": "Media size, formats, duration and operation-specific requirements are checked by the Action or site; declared limits are not all enforced by the generic validator."
         },
         {
           "name": "manage",
-          "title": "manage",
+          "title": "Check video status",
+          "description": "Find a creator video and read its observed status.",
           "tags": [
             "Publishing",
             "Social"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "operation": {
+              "type": "enum",
+              "description": "Supported operation.",
+              "required": true,
+              "values": [
+                "status"
+              ]
+            },
+            "post_id": {
+              "type": "string",
+              "description": "Video identifier."
+            },
+            "title": {
+              "type": "string",
+              "description": "Short title for matching."
+            },
+            "desc": {
+              "type": "string",
+              "description": "Description for matching."
+            }
+          }
         },
         {
           "name": "heartbeat",
-          "title": "heartbeat",
+          "title": "Check login state",
+          "description": "Read authentication state on the platform without submitting content.",
           "tags": [
             "Maintenance",
             "Social"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {}
         }
       ]
     },
@@ -570,21 +1576,60 @@
       "actions": [
         {
           "name": "heartbeat",
-          "title": "heartbeat",
+          "title": "Check login state",
+          "description": "Read authentication state on the platform without submitting content.",
           "tags": [
             "Maintenance",
             "Social"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {}
         },
         {
           "name": "search",
-          "title": "search",
+          "title": "Search posts",
+          "description": "Read authenticated X search results with optional date filters.",
           "tags": [
             "Research",
             "Social"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "query": {
+              "type": "string",
+              "description": "Search query.",
+              "required": true,
+              "min_chars": 1,
+              "max_chars": 400
+            },
+            "mode": {
+              "type": "enum",
+              "description": "Search mode.",
+              "values": [
+                "latest",
+                "top"
+              ],
+              "default": "latest"
+            },
+            "since": {
+              "type": "string",
+              "description": "Inclusive YYYY-MM-DD."
+            },
+            "until": {
+              "type": "string",
+              "description": "Exclusive YYYY-MM-DD."
+            },
+            "max_posts": {
+              "type": "integer",
+              "description": "Maximum returned posts (clamped to 1–100).",
+              "default": 40
+            },
+            "scrolls": {
+              "type": "integer",
+              "description": "Scroll attempts (clamped to 0–25).",
+              "default": 12
+            }
+          }
         }
       ]
     },
@@ -598,39 +1643,295 @@
       "actions": [
         {
           "name": "post",
-          "title": "post",
+          "title": "Publish or draft note",
+          "description": "Create an XHS image or video note; publish only when action is publish.",
           "tags": [
             "Publishing",
             "Social"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "title": {
+              "cli": "--title",
+              "required": true,
+              "type": "string",
+              "max_chars": 20,
+              "implemented": true,
+              "description": "Post title."
+            },
+            "body": {
+              "cli": "--body",
+              "required": true,
+              "type": "string",
+              "max_chars": 1000,
+              "implemented": true,
+              "description": "Note body."
+            },
+            "tags": {
+              "cli": "--tags",
+              "required": false,
+              "type": "string_list",
+              "max_count": 5,
+              "implemented": true,
+              "render": "append as #tag",
+              "description": "Discovery tags."
+            },
+            "publish": {
+              "cli": "--publish",
+              "required": false,
+              "type": "boolean",
+              "default": false,
+              "implemented": false,
+              "description": "Legacy field; use action=publish instead."
+            },
+            "collection": {
+              "required": false,
+              "type": "string",
+              "max_chars": 20,
+              "implemented": true,
+              "description": "Collection name."
+            },
+            "collection_description": {
+              "required": false,
+              "type": "string",
+              "max_chars": 50,
+              "implemented": true,
+              "description": "Collection description."
+            },
+            "video": {
+              "type": "file",
+              "description": "Local video path."
+            },
+            "action": {
+              "type": "string",
+              "description": "Set to publish for final publication; otherwise save draft."
+            },
+            "mode": {
+              "type": "string",
+              "description": "Use video for video upload or image for image upload.",
+              "default": "image"
+            },
+            "images": {
+              "type": "string_list",
+              "description": "Local image paths.",
+              "max_count": 18
+            },
+            "image": {
+              "type": "file",
+              "description": "Single local image path alternative."
+            }
+          },
+          "media": {
+            "modes": [
+              "video",
+              "images"
+            ],
+            "video": {
+              "required_when_mode": "video",
+              "formats": [
+                "mp4"
+              ]
+            },
+            "images": {
+              "required_when_mode": "images",
+              "formats": [
+                "jpg",
+                "png",
+                "webp"
+              ],
+              "max_count": 18
+            },
+            "mutually_exclusive": [
+              "video",
+              "images"
+            ]
+          },
+          "notes": "Media size, formats, duration and operation-specific requirements are checked by the Action or site; declared limits are not all enforced by the generic validator."
         },
         {
           "name": "manage",
-          "title": "manage",
+          "title": "Manage existing note",
+          "description": "Read status, update a note or inspect/write comments using a resolved note target.",
           "tags": [
             "Publishing",
             "Social"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "operation": {
+              "type": "string",
+              "description": "Requested note operation.",
+              "required": true
+            },
+            "note_id": {
+              "type": "string",
+              "description": "Note identifier."
+            },
+            "title": {
+              "type": "string",
+              "description": "Exact current title."
+            },
+            "new_title": {
+              "type": "string",
+              "description": "Updated title."
+            },
+            "body": {
+              "type": "string",
+              "description": "Updated note body."
+            },
+            "images": {
+              "type": "string_list",
+              "description": "Replacement image paths."
+            },
+            "video": {
+              "type": "file",
+              "description": "Replacement video path."
+            },
+            "limit": {
+              "type": "integer",
+              "description": "Comment read limit."
+            },
+            "text": {
+              "type": "string",
+              "description": "Comment or reply text."
+            },
+            "comment_id": {
+              "type": "string",
+              "description": "Comment identifier."
+            },
+            "comment_index": {
+              "type": "integer",
+              "description": "Comment index."
+            }
+          },
+          "notes": "Operation-specific target and write requirements are checked by the Action."
         },
         {
           "name": "heartbeat",
-          "title": "heartbeat",
+          "title": "Check login state",
+          "description": "Read authentication state on the platform without submitting content.",
           "tags": [
             "Maintenance",
             "Social"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {}
         },
         {
           "name": "research",
-          "title": "research",
+          "title": "Research notes",
+          "description": "Read collections, followed-author notes, an individual note or a study batch with evidence-labelled metrics.",
           "tags": [
             "Research",
             "Social"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "operation": {
+              "type": "enum",
+              "description": "Research operation.",
+              "values": [
+                "collections",
+                "author",
+                "post",
+                "study",
+                "batch"
+              ],
+              "default": "collections"
+            },
+            "author_name": {
+              "type": "string",
+              "description": "Exact followed display name.",
+              "max_chars": 100
+            },
+            "account_url": {
+              "type": "string",
+              "description": "Profile URL for study."
+            },
+            "scan_limit": {
+              "type": "integer",
+              "description": "Maximum candidate notes.",
+              "minimum": 1,
+              "maximum": 60,
+              "default": 20
+            },
+            "comment_limit": {
+              "type": "integer",
+              "description": "Maximum sampled comments.",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "min_comments_exclusive": {
+              "type": "integer",
+              "description": "Minimum visible comment threshold (exclusive).",
+              "minimum": 0,
+              "default": 1000
+            },
+            "detail_wait_ms": {
+              "type": "integer",
+              "description": "Detail-page wait milliseconds.",
+              "minimum": 1000,
+              "maximum": 30000
+            },
+            "media_wait_ms": {
+              "type": "integer",
+              "description": "Media observation wait milliseconds.",
+              "minimum": 0,
+              "maximum": 15000
+            },
+            "note_id": {
+              "type": "string",
+              "description": "Note ID."
+            },
+            "note_url": {
+              "type": "string",
+              "description": "XHS note URL."
+            },
+            "learning_focus": {
+              "type": "string",
+              "description": "Editing, vlog or general study focus.",
+              "default": "general"
+            },
+            "study_limit": {
+              "type": "integer",
+              "description": "Study notes limit.",
+              "minimum": 1,
+              "maximum": 12,
+              "default": 5
+            },
+            "include_media_url": {
+              "type": "boolean",
+              "description": "Include observed media URL."
+            },
+            "download_media": {
+              "type": "boolean",
+              "description": "Download media for post or study."
+            },
+            "download_limit": {
+              "type": "integer",
+              "description": "Maximum downloads.",
+              "minimum": 1,
+              "maximum": 8,
+              "default": 2
+            },
+            "output_dir": {
+              "type": "string",
+              "description": "Absolute download directory."
+            },
+            "max_media_mb": {
+              "type": "integer",
+              "description": "Maximum media MB.",
+              "minimum": 1,
+              "maximum": 1024
+            },
+            "download_timeout_ms": {
+              "type": "integer",
+              "description": "Download timeout milliseconds.",
+              "minimum": 1000,
+              "maximum": 180000
+            }
+          },
+          "notes": "Author, account and note targets depend on operation; the Action checks conditional requirements."
         }
       ]
     },
@@ -644,39 +1945,176 @@
       "actions": [
         {
           "name": "post",
-          "title": "post",
+          "title": "Publish YouTube video",
+          "description": "Upload a video, set metadata and explicitly selected visibility after publication authorization checks.",
           "tags": [
             "Publishing",
             "Video"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "title": {
+              "cli": "--title",
+              "required": true,
+              "type": "string",
+              "max_chars": 100,
+              "implemented": true,
+              "description": "Post title."
+            },
+            "desc": {
+              "cli": "--desc",
+              "required": false,
+              "type": "string",
+              "max_chars": 5000,
+              "implemented": true,
+              "description": "Post description."
+            },
+            "tags": {
+              "cli": "--tags",
+              "required": false,
+              "type": "string_list",
+              "max_total_chars": 500,
+              "max_chars_each": 30,
+              "implemented": true,
+              "description": "Discovery tags."
+            },
+            "thumbnail": {
+              "cli": "--thumbnail",
+              "required": false,
+              "type": "file",
+              "formats": [
+                "jpg",
+                "png"
+              ],
+              "max_size_mb": 2,
+              "implemented": true,
+              "description": "Local thumbnail image."
+            },
+            "visibility": {
+              "cli_group": [
+                "--private",
+                "--unlisted",
+                "--public"
+              ],
+              "required": true,
+              "type": "enum",
+              "values": [
+                "PRIVATE",
+                "UNLISTED",
+                "PUBLIC",
+                "private",
+                "unlisted",
+                "public"
+              ],
+              "implemented": true,
+              "description": "Publication visibility."
+            },
+            "made_for_kids": {
+              "cli": "--made-for-kids",
+              "required": false,
+              "type": "boolean",
+              "default": false,
+              "implemented": true,
+              "description": "Audience made for kids."
+            },
+            "video": {
+              "type": "file",
+              "description": "Local video path.",
+              "required": true
+            },
+            "confirm_publish": {
+              "type": "boolean",
+              "description": "Explicitly authorize publication; must be true.",
+              "required": true,
+              "strict": true
+            },
+            "publication_attempt_id": {
+              "type": "string",
+              "description": "Unique publication attempt identifier.",
+              "required": true,
+              "max_chars": 128
+            },
+            "expected_account": {
+              "type": "string",
+              "description": "Expected destination account/channel ID.",
+              "required": true
+            },
+            "creative_revision_id": {
+              "type": "string",
+              "description": "Optional upstream creative revision ID."
+            },
+            "video_sha256": {
+              "type": "string",
+              "description": "Optional expected upload hash."
+            },
+            "content_type": {
+              "type": "string",
+              "description": "Creator inventory kind.",
+              "default": "shorts"
+            }
+          },
+          "media": {
+            "modes": [
+              "video"
+            ],
+            "video": {
+              "required": true
+            }
+          },
+          "notes": "Media size, formats, duration and operation-specific requirements are checked by the Action or site; declared limits are not all enforced by the generic validator."
         },
         {
           "name": "inspect",
-          "title": "inspect",
+          "title": "Inspect creator account",
+          "description": "Inspect the signed-in creator account and check an optional expected identity.",
           "tags": [
             "Inspection",
             "Video"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "expected_channel_id": {
+              "type": "string",
+              "description": "Expected creator account identity."
+            }
+          }
         },
         {
           "name": "monitor",
-          "title": "monitor",
+          "title": "Monitor published content",
+          "description": "Read visible creator inventory for reconciliation without publishing.",
           "tags": [
             "Publishing",
             "Video"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "mode": {
+              "type": "string",
+              "description": "Inventory mode.",
+              "default": "posts"
+            },
+            "expected_channel_id": {
+              "type": "string",
+              "description": "Expected creator account identity."
+            },
+            "content_type": {
+              "type": "string",
+              "description": "Content inventory kind.",
+              "default": "shorts"
+            }
+          }
         },
         {
           "name": "heartbeat",
-          "title": "heartbeat",
+          "title": "Check login state",
+          "description": "Read authentication state on the platform without submitting content.",
           "tags": [
             "Maintenance",
             "Video"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {}
         }
       ]
     },
@@ -689,21 +2127,101 @@
       "actions": [
         {
           "name": "new-thread",
-          "title": "new-thread",
+          "title": "Start new conversation",
+          "description": "Submit or resume a z conversation using the shared lifecycle helper.",
           "tags": [
             "AI",
             "Automation"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "message": {
+              "type": "string",
+              "description": "User message; required for a new send."
+            },
+            "thread_id": {
+              "type": "string",
+              "description": "Existing conversation identifier."
+            },
+            "resume": {
+              "type": "boolean",
+              "description": "Resume observing the conversation instead of sending a new turn."
+            },
+            "wait": {
+              "type": "boolean",
+              "description": "Wait for assistant response; false returns the submission receipt."
+            },
+            "timeout_seconds": {
+              "type": "integer",
+              "description": "Response timeout in seconds.",
+              "minimum": 1,
+              "maximum": 600,
+              "default": 120
+            },
+            "response_format": {
+              "type": "enum",
+              "description": "Requested answer representation.",
+              "values": [
+                "text",
+                "json"
+              ],
+              "default": "text"
+            },
+            "source_thread_id": {
+              "type": "string",
+              "description": "Optional conversation provenance."
+            }
+          },
+          "notes": "The implementation checks required message/thread identity according to resume and delivery mode. Project and temporary modes are not supported for normal sends."
         },
         {
           "name": "new-turn",
-          "title": "new-turn",
+          "title": "Send new turn",
+          "description": "Submit or resume a z conversation using the shared lifecycle helper.",
           "tags": [
             "AI",
             "Automation"
           ],
-          "credits": 0
+          "credits": 0,
+          "fields": {
+            "message": {
+              "type": "string",
+              "description": "User message; required for a new send."
+            },
+            "thread_id": {
+              "type": "string",
+              "description": "Existing conversation identifier."
+            },
+            "resume": {
+              "type": "boolean",
+              "description": "Resume observing the conversation instead of sending a new turn."
+            },
+            "wait": {
+              "type": "boolean",
+              "description": "Wait for assistant response; false returns the submission receipt."
+            },
+            "timeout_seconds": {
+              "type": "integer",
+              "description": "Response timeout in seconds.",
+              "minimum": 1,
+              "maximum": 600,
+              "default": 120
+            },
+            "response_format": {
+              "type": "enum",
+              "description": "Requested answer representation.",
+              "values": [
+                "text",
+                "json"
+              ],
+              "default": "text"
+            },
+            "source_thread_id": {
+              "type": "string",
+              "description": "Optional conversation provenance."
+            }
+          },
+          "notes": "The implementation checks required message/thread identity according to resume and delivery mode. Project and temporary modes are not supported for normal sends."
         }
       ]
     }

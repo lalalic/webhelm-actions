@@ -7,9 +7,67 @@ actions:
   new-thread:
     path: "actions/_new_thread.mjs"
     tags: ["AI", "Automation"]
+    title: Start new conversation
+    description: Submit or resume a claude conversation using the shared lifecycle helper.
+    fields:
+      message:
+        type: string
+        description: User message; required for a new send.
+      thread_id:
+        type: string
+        description: Existing conversation identifier.
+      resume:
+        type: boolean
+        description: Resume observing the conversation instead of sending a new turn.
+      wait:
+        type: boolean
+        description: Wait for assistant response; false returns the submission receipt.
+      timeout_seconds:
+        type: integer
+        description: Response timeout in seconds.
+        minimum: 1
+        maximum: 300
+        default: 90
+      response_format:
+        type: enum
+        description: Requested answer representation.
+        values:
+        - text
+        - json
+        default: text
+    notes: The implementation checks required message/thread identity according to resume and delivery mode. Project and temporary modes are not supported for normal sends.
   new-turn:
     path: "actions/_new_turn.mjs"
     tags: ["AI", "Automation"]
+    title: Send new turn
+    description: Submit or resume a claude conversation using the shared lifecycle helper.
+    fields:
+      message:
+        type: string
+        description: User message; required for a new send.
+      thread_id:
+        type: string
+        description: Existing conversation identifier.
+      resume:
+        type: boolean
+        description: Resume observing the conversation instead of sending a new turn.
+      wait:
+        type: boolean
+        description: Wait for assistant response; false returns the submission receipt.
+      timeout_seconds:
+        type: integer
+        description: Response timeout in seconds.
+        minimum: 1
+        maximum: 300
+        default: 90
+      response_format:
+        type: enum
+        description: Requested answer representation.
+        values:
+        - text
+        - json
+        default: text
+    notes: The implementation checks required message/thread identity according to resume and delivery mode. Project and temporary modes are not supported for normal sends.
 verification:
   status: verified
   last_verified: "2026-11-09"

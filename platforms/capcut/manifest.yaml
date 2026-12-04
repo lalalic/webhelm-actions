@@ -9,15 +9,45 @@ actions:
   open-editor:
     path: "actions/_open_editor.mjs"
     tags: ["Creative", "Video"]
+    title: Open editor
+    description: Open the CapCut web editor in a managed browser tab.
+    fields: {}
   inspect-editor:
     path: "actions/_inspect_editor.mjs"
     tags: ["Inspection", "Video"]
+    title: Inspect editor
+    description: Inspect the current CapCut page and report visible editor controls.
+    fields: {}
   models:
     path: "actions/_models.mjs"
     tags: ["Creative", "Video"]
+    title: List generation models
+    description: Read available image and video generation models.
+    fields: {}
   generate:
     path: "actions/_generate.mjs"
     tags: ["Creative", "Video"]
+    title: Generate media
+    description: Prepare or explicitly confirm a CapCut image or video generation.
+    fields:
+      prompt:
+        type: string
+        description: Generation prompt.
+        required: true
+      media_type:
+        type: enum
+        description: Media kind.
+        required: true
+        values:
+        - image
+        - video
+      model:
+        type: string
+        description: Exact available model name.
+      confirm_generation:
+        type: boolean
+        description: Explicitly authorize generation.
+    notes: Inspect available models before choosing; do not confirm paid generation without authorization.
 verification:
   status: migrated_unverified
   last_verified: null

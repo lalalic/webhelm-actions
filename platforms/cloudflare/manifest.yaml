@@ -9,6 +9,9 @@ actions:
   heartbeat:
     path: "actions/_heartbeat.mjs"
     tags: ["Maintenance", "Development"]
+    title: Check Cloudflare login
+    description: Read the signed-in Cloudflare dashboard state without making changes.
+    fields: {}
 keep_alive:
   action: heartbeat
   interval_minutes: 30

@@ -8,21 +8,64 @@ actions:
   find:
     path: "actions/_find.mjs"
     tags: ["Research", "Video"]
+    title: Find title
+    description: Search IYF for matching titles.
+    fields:
+      query:
+        type: string
+        description: Title query.
+        required: true
+        max_chars: 80
   search:
     path: "actions/_search.mjs"
     tags: ["Research", "Video"]
+    title: Search titles
+    description: Search IYF for matching titles.
+    fields:
+      query:
+        type: string
+        description: Title query.
+        required: true
+        max_chars: 80
   episodes:
     path: "actions/_episodes.mjs"
     tags: ["Video", "Entertainment"]
+    title: List episodes
+    description: Read the episode list for an IYF show.
+    fields:
+      show_id:
+        type: string
+        description: Valid IYF show identifier.
+        required: true
   open:
     path: "actions/_open.mjs"
     tags: ["Video", "Entertainment"]
+    title: Open show
+    description: Open the specified IYF desktop play page.
+    fields:
+      url:
+        type: string
+        description: IYF desktop play URL.
+        required: true
   resolve:
     path: "actions/_resolve.mjs"
     tags: ["Inspection", "Video"]
+    title: Resolve media
+    description: Inspect media resources from the requested IYF show or episode.
+    fields:
+      show_id:
+        type: string
+        description: IYF show ID.
+        required: true
+      episode_id:
+        type: string
+        description: Optional episode ID.
   home:
     path: "actions/_home.mjs"
     tags: ["Video", "Entertainment"]
+    title: Browse home catalog
+    description: Read the IYF home catalog.
+    fields: {}
 verification:
   status: migrated_unverified
   evidence: find verified with Spider-Man title. Chrome page verified. AirPlay action not implemented.

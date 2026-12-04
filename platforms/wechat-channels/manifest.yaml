@@ -6,12 +6,108 @@ actions:
   post:
     path: "actions/_post.mjs"
     tags: ["Publishing", "Social"]
+    title: Publish or draft video
+    description: Upload a video and save a draft or publish on WeChat Channels.
+    notes: Media size, formats, duration and operation-specific requirements are checked by the Action or site; declared limits are not all enforced by the generic validator.
+    fields: &post_fields
+      desc:
+        cli: --desc
+        required: true
+        type: string
+        max_chars: 1000
+        implemented: true
+        description: Post description.
+      title:
+        cli: --title
+        required: true
+        type: string
+        min_chars: 6
+        max_chars: 16
+        implemented: true
+        meaning: short title
+        note: Live creator UI on 2026-10-04 kept Publish disabled until a valid short title was provided.
+        description: Post title.
+      tags:
+        cli: --tags
+        required: false
+        type: string_list
+        implemented: true
+        render: 'append as #tag'
+        description: Discovery tags.
+      publish:
+        cli: --publish
+        required: false
+        type: boolean
+        default: false
+        implemented: true
+        description: Publish rather than save draft.
+      draft:
+        cli: --draft
+        required: false
+        type: boolean
+        default: true
+        implemented: true
+        note: default behavior already saves draft when --publish is absent
+        description: Draft intent.
+      status:
+        cli: status
+        required: false
+        type: operation
+        implemented: true
+        verified: false
+        target_fields:
+        - post_id
+        - title
+        - desc
+        values:
+        - published
+        - reviewing
+        - rejected
+        - draft
+        - unknown
+        - not_found
+        description: Legacy manager status operation.
+      video:
+        type: file
+        description: Local video path.
+        required: true
+    media: &post_media
+      modes:
+      - video
+      video:
+        required: true
+        formats:
+        - mp4
+        codec_hint: H.264
+        max_size_gb: 20
+        max_duration_hours: 8
   manage:
     path: "actions/_manage.mjs"
     tags: ["Publishing", "Social"]
+    title: Check video status
+    description: Find a creator video and read its observed status.
+    fields:
+      operation:
+        type: enum
+        description: Supported operation.
+        required: true
+        values:
+        - status
+      post_id:
+        type: string
+        description: Video identifier.
+      title:
+        type: string
+        description: Short title for matching.
+      desc:
+        type: string
+        description: Description for matching.
   heartbeat:
     path: "actions/_heartbeat.mjs"
     tags: ["Maintenance", "Social"]
+    title: Check login state
+    description: Read authentication state on the platform without submitting content.
+    fields: {}
 verification:
   status: migrated_unverified
   last_verified: null
@@ -44,69 +140,8 @@ aliases:
 - wechat
 - channels
 implementation_status: migrated_unverified
-media:
-  modes:
-  - video
-  video:
-    required: true
-    formats:
-    - mp4
-    codec_hint: H.264
-    max_size_gb: 20
-    max_duration_hours: 8
-fields:
-  desc:
-    cli: --desc
-    required: true
-    type: string
-    max_chars: 1000
-    implemented: true
-  title:
-    cli: --title
-    required: true
-    type: string
-    min_chars: 6
-    max_chars: 16
-    implemented: true
-    meaning: short title
-    note: Live creator UI on 2026-10-04 kept Publish disabled until a valid short
-      title was provided.
-  tags:
-    cli: --tags
-    required: false
-    type: string_list
-    implemented: true
-    render: 'append as #tag'
-  publish:
-    cli: --publish
-    required: false
-    type: boolean
-    default: false
-    implemented: true
-  draft:
-    cli: --draft
-    required: false
-    type: boolean
-    default: true
-    implemented: true
-    note: default behavior already saves draft when --publish is absent
-  status:
-    cli: status
-    required: false
-    type: operation
-    implemented: true
-    verified: false
-    target_fields:
-    - post_id
-    - title
-    - desc
-    values:
-    - published
-    - reviewing
-    - rejected
-    - draft
-    - unknown
-    - not_found
+media: *post_media
+fields: *post_fields
 capabilities:
   draft: true
   publish: true

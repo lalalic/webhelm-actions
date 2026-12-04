@@ -9,18 +9,130 @@ actions:
   inspect:
     path: "actions/_inspect.mjs"
     tags: ["Inspection", "3D"]
+    title: Inspect Rodin workspace
+    description: Read the current Rodin workspace controls and state.
+    fields: {}
   assets:
     path: "actions/_assets.mjs"
     tags: ["Creative", "3D"]
+    title: List Rodin assets
+    description: Inspect the asset library and optionally scroll to load cards.
+    fields:
+      navigate:
+        type: boolean
+        description: Navigate to Mine if needed.
+        default: true
+      scroll:
+        type: boolean
+        description: Scroll if assets are not loaded.
+        default: true
   configure:
     path: "actions/_configure.mjs"
     tags: ["Creative", "3D"]
+    title: Configure Rodin generation
+    description: Select the generation thinking effort and agentic setting.
+    fields:
+      effort:
+        type: enum
+        description: Gen-2.5 thinking effort.
+        required: true
+        values:
+        - Extreme-Low
+        - Low
+        - Medium
+        - High
+        - Extreme-High
+      agentic:
+        type: boolean
+        description: Agentic generation setting.
   references:
     path: "actions/_references.mjs"
     tags: ["Creative", "3D"]
+    title: Upload reference images
+    description: Upload one to five absolute image paths as Rodin references.
+    fields:
+      files:
+        type: string_list
+        description: Absolute JPEG, PNG or WebP reference paths.
+        required: true
+        max_count: 5
   editing:
     path: "actions/_editing.mjs"
     tags: ["Creative", "3D"]
+    title: Open 3D editing
+    description: Open Rodin 3D Editing and inspect the resulting panel.
+    fields: {}
   toyalive-model:
     path: "actions/_toyalive-model.mjs"
     tags: ["Creative", "3D"]
+    title: Manage ToyAlive model
+    description: Run or inspect a ToyAlive model candidate, rig it or explicitly approve publication.
+    fields:
+      operation:
+        type: enum
+        description: ToyAlive model operation.
+        values:
+        - run
+        - status
+        - publish
+        - rig
+        default: run
+      candidate_id:
+        type: string
+        description: Candidate identifier.
+      check_site:
+        type: boolean
+        description: Check the current site state.
+      public_model_approved:
+        type: boolean
+        description: Explicit approval for publishing to public model storage.
+      source_usdz:
+        type: file
+        description: Local USDZ source path.
+      title:
+        type: string
+        description: Model title.
+      detail:
+        type: string
+        description: Model detail.
+      source_effort:
+        type: string
+        description: External source effort.
+      effort:
+        type: string
+        description: Generation effort.
+        default: High
+      agentic:
+        type: boolean
+        description: Agentic setting.
+      face:
+        type: string
+        description: Face policy.
+      body:
+        type: string
+        description: Body policy.
+      motion:
+        type: string
+        description: Motion policy.
+      animation:
+        type: string
+        description: Animation selection.
+      photos:
+        type: string_list
+        description: Reference photo paths.
+      reference_photo:
+        type: file
+        description: Reference photo path.
+      prompt:
+        type: string
+        description: Prompt text.
+      confirm_generation:
+        type: boolean
+        description: Confirm generation.
+      confirm_rig_credits:
+        type: boolean
+        description: Confirm rigging credits.
+      max_credits:
+        type: number
+        description: Credit ceiling.
+    notes: Operation-specific inputs, credit authorization and public-file approval are enforced by the Action.
