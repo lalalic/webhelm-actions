@@ -10,6 +10,30 @@ const ORIGIN='https://chatgpt.com';
 // CSS animations. The actual active sidebar variant still needs live validation.
 export const RECENTS_JS=`(()=>{const selector='[aria-busy="true"],[role="progressbar"],[data-testid="loading-spinner"],.animate-spin';const rows=[...document.querySelectorAll('[data-pinned-content-tab-drop-key],[data-sidebar-chatgpt-conversation-key]')];return rows.map(row=>({section:row.hasAttribute('data-pinned-content-tab-drop-key')?'pinned':'recent',key:row.getAttribute('data-pinned-content-tab-drop-key')??row.getAttribute('data-sidebar-chatgpt-conversation-key'),href:row.querySelector('a[data-interactive-row-link][href]')?.getAttribute('href'),loading:[...(row.matches(selector)?[row]:[]),...row.querySelectorAll(selector)].some(e=>e.getClientRects().length>0&&getComputedStyle(e).visibility!=='hidden')}))})()`;
 
+// The app shell exposes its actual open state, including when the Home rail
+// is collapsed. Never toggle an already-open or unknown sidebar.
+export const SIDEBAR_STATE_JS=`document.querySelector('[data-app-shell-sidebar-open]')?.getAttribute('data-app-shell-sidebar-open')??null`;
+export const OPEN_SIDEBAR_JS=`(()=>{if(document.querySelector('[data-app-shell-sidebar-open]')?.getAttribute('data-app-shell-sidebar-open')!=='false')return false;for(const type of ['keydown','keyup'])document.body.dispatchEvent(new KeyboardEvent(type,{key:'s',code:'KeyS',metaKey:/Mac/.test(navigator.platform),ctrlKey:!/Mac/.test(navigator.platform),shiftKey:true,bubbles:true,cancelable:true}));return true})()`;
+
+export async function prepareSidebar(helpers){
+  let plan=candidatePlan(await helpers.js(RECENTS_JS));
+  let toggled=false;
+  if(typeof helpers.wait!=='function')return plan;
+  // The app shell and conversation rows hydrate independently of page load.
+  // Wait only while no valid rows exist; apply the shortcut at most once.
+  for(let i=0;i<40;i++){
+    const state=await helpers.js(SIDEBAR_STATE_JS);
+    if(state==='false'&&!toggled){
+      toggled=await helpers.js(OPEN_SIDEBAR_JS)===true;
+    }
+    if(state!=='false'&&(plan.running.length||plan.fallback.length))return plan;
+    await helpers.wait(0.5);
+    plan=candidatePlan(await helpers.js(RECENTS_JS));
+  }
+  if(await helpers.js(SIDEBAR_STATE_JS)==='false')return {running:[],fallback:[]};
+  return plan;
+}
+
 export function candidatePlan(rows){
   if(!Array.isArray(rows))return {running:[],fallback:[]};
   const pinned=new Set(),recent=new Set(),loading=new Set();
@@ -63,12 +87,7 @@ export async function run({helpers,config={}}){
   await helpers.wait_for_load();
   if(new URL((await helpers.page_info()).url).origin!==ORIGIN)
     throw Error('ChatGPT landing page unavailable');
-  let plan=candidatePlan(await helpers.js(RECENTS_JS));
-  // A freshly loaded sidebar may hydrate asynchronously.
-  if(!plan.running.length&&!plan.fallback.length&&typeof helpers.wait==='function'){
-    await helpers.wait(1);
-    plan=candidatePlan(await helpers.js(RECENTS_JS));
-  }
+  const plan=await prepareSidebar(helpers);
   if(!plan.running.length&&!plan.fallback.length)return {status:'unavailable',thread_id:null,checked:0,reason:'recents_unavailable'};
   const matches=[];
   let checked=0,unavailable=0;

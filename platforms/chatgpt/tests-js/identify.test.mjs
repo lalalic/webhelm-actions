@@ -130,3 +130,45 @@ test('running tier matches first and only falls back when no exact marker exists
     if(order.length===2)assert.equal(receipt.unchecked,1);
   }
 });
+
+test('identify opens a collapsed sidebar once before scanning and waits for hydration',async()=>{
+  const {prepareSidebar,SIDEBAR_STATE_JS,OPEN_SIDEBAR_JS}=await import('../actions/_identify.mjs');
+  let ticks=0,opens=0;
+  const plan=await prepareSidebar({
+    wait:async()=>{ticks++},
+    js:async code=>{
+      if(code===SIDEBAR_STATE_JS)return ticks<2?'false':'true';
+      if(code===OPEN_SIDEBAR_JS){opens++;return true}
+      if(code===RECENTS_JS)return ticks>=4?[row(a)]:[];
+      throw Error('unexpected operation');
+    }
+  });
+  assert.equal(opens,1);
+  assert.equal(ticks,4);
+  assert.deepEqual(plan,{running:[],fallback:[a]});
+});
+test('already-open sidebar is not toggled',async()=>{
+  const {prepareSidebar,SIDEBAR_STATE_JS}=await import('../actions/_identify.mjs');
+  assert.deepEqual(await prepareSidebar({
+    wait:async()=>{throw Error('unexpected wait')},
+    js:async code=>{
+      if(code===SIDEBAR_STATE_JS)return 'true';
+      if(code===RECENTS_JS)return [row(a)];
+      throw Error('unexpected toggle');
+    }
+  }),{running:[],fallback:[a]});
+});
+test('failed shortcut does not scan hidden rows or repeatedly toggle',async()=>{
+  const {prepareSidebar,SIDEBAR_STATE_JS,OPEN_SIDEBAR_JS}=await import('../actions/_identify.mjs');
+  let opens=0;
+  const plan=await prepareSidebar({
+    wait:async()=>{},
+    js:async code=>{
+      if(code===SIDEBAR_STATE_JS)return 'false';
+      if(code===OPEN_SIDEBAR_JS){opens++;return true}
+      return [row(a)];
+    }
+  });
+  assert.equal(opens,1);
+  assert.deepEqual(plan,{running:[],fallback:[]});
+});
