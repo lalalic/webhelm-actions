@@ -381,32 +381,30 @@ test('native upload fails before mutation when authentication is absent',async()
 });
 
 
-test('DOM upload waits only for enabled Send before and after upload',async()=>{
+test('DOM fallback selects once, uploads directly and waits only for stable Send',async()=>{
   const f=browserFixture(),original=f.helpers.js;
-  let checks=0,preflightChecks=0;
+  const operations=[];
+  let checks=0;
+  const upload=f.helpers.upload_file;
+  f.helpers.upload_file=async(...args)=>{operations.push('upload');return upload(...args);};
+  f.helpers.sleep=async ms=>operations.push('sleep:'+ms);
   f.helpers.js=async script=>{
-    if(script.includes('button[aria-label^="Remove "]'))throw Error('attachment metadata unavailable');
+    if(script.includes('input[name="upload-media"]'))operations.push('input');
     if(script===SEND_ENABLED_JS){
-      if(!f.calls.uploads.length)return ++preflightChecks>=3;
+      assert.equal(f.calls.uploads.length,1,'no pre-upload Send check');
+      operations.push('send');
       return ++checks>=3;
     }
+    if(script.includes('button[aria-label^="Remove "]'))throw Error('attachment metadata unavailable');
     return original(script);
   };
   await withPromptFile(f.helpers,'x'.repeat(2100),async()=>{
-    assert.ok(preflightChecks>=5);
     assert.ok(checks>=5);
   });
+  assert.deepEqual(operations.slice(0,3),['input','upload','send']);
+  assert.equal(operations.filter(x=>x==='input').length,1);
+  assert.equal(operations.includes('sleep:1000'),false);
   assert.equal(f.calls.uploads.length,1);
-});
-
-test('long prompt preflight fails closed without uploading when Send never becomes ready',async t=>{
-  const f=browserFixture(),original=f.helpers.js;
-  let now=1000;
-  t.mock.method(Date,'now',()=>now);
-  f.helpers.sleep=async()=>{now+=10000;};
-  f.helpers.js=async script=>script===SEND_ENABLED_JS?false:original(script);
-  await assert.rejects(()=>withPromptFile(f.helpers,'x'.repeat(2100),async()=>assert.fail('sent')),/upload preflight was not observed ready/);
-  assert.equal(f.calls.uploads.length,0);
 });
 
 test('stalled DOM upload reports optional attachment count without retrying',async t=>{
@@ -415,7 +413,7 @@ test('stalled DOM upload reports optional attachment count without retrying',asy
   t.mock.method(Date,'now',()=>now);
   f.helpers.sleep=async()=>{if(f.calls.uploads.length)now+=61000;};
   f.helpers.js=async script=>script===SEND_ENABLED_JS?!f.calls.uploads.length:original(script);
-  await assert.rejects(()=>withPromptFile(f.helpers,'x'.repeat(2100),async()=>assert.fail('sent')),/30s without progress.*before":0,"after":1,"uploadAttempted":true.*no duplicate upload/);
+  await assert.rejects(()=>withPromptFile(f.helpers,'x'.repeat(2100),async()=>assert.fail('sent')),/30s without progress.*after":1,"uploadAttempted":true.*no duplicate upload/);
   assert.equal(f.calls.uploads.length,1);
 });
 

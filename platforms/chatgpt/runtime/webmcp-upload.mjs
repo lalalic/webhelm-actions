@@ -4,17 +4,9 @@ import { waitUntilStable } from './readiness.mjs';
 import { SEND_ENABLED_JS } from './lifecycle-common.mjs';
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
+// Keep the proven pre-WebMCP input selection order.
 const FILE_INPUT_JS =
-  `(() => {
-    const general=[...document.querySelectorAll('input[type="file"]')].filter(e=>!e.disabled&&!e.accept.trim());
-    if(general.length===1){
-      if(general[0].id)return '#'+CSS.escape(general[0].id);
-      const selector='input[type="file"]:not([disabled]):is([accept=""],:not([accept]))';
-      if(document.querySelectorAll(selector).length===1)return selector;
-    }
-    return ['#upload-files','#upload-media','input[name="upload-media"]','input[type="file"]']
-      .find(s=>{const a=document.querySelectorAll(s);return a.length===1&&!a[0].disabled;})||null;
-  })()`;
+  `(() => ['#upload-files','#upload-media','input[name="upload-media"]','input[type="file"]'].find(s=>document.querySelector(s))||null)()`;
 const ADD_FILES_JS =
   `(() => {const b=[...document.querySelectorAll('button')].find(x=>(x.getAttribute('aria-label')||'').trim()==='Add files and more');if(b)b.click();return !!b;})()`;
 // A file's display name belongs to the site, not the upload contract.
@@ -125,24 +117,15 @@ async function domUpload(helpers,file,phase) {
     }
   }
   if (!selector) throw Error('ChatGPT file upload input not found');
-  // A URL-prefilled prompt must be ready before selecting the file.
-  // File-only uploads can legitimately start with Send disabled.
-  const waitSend=phase=>waitUntilStable(()=>helpers.js(SEND_ENABLED_JS),v=>v===true,
-    {timeout:30,interval:0.5,stableSamples:3,phase,sleep:helpers.sleep});
-  if(phase==='prompt.md upload') await waitSend(phase+' preflight');
-  // Re-resolve the input after waiting; the site may have replaced it.
-  selector=await helpers.js(FILE_INPUT_JS);
-  if(!selector) throw Error('ChatGPT file upload input not found');
-  const count=async()=>{try{return await helpers.js(ATTACHMENT_COUNT_JS)}catch{return null}};
-  const before=await count();
+  // Select once and upload directly. No pre-Send gate, attachment metadata
+  // probe, repeated lookup or fixed post-upload delay.
   await helpers.upload_file(selector,file);
-  // Give the asynchronous input change a chance to reach the Send control.
-  await (helpers.sleep||sleep)(1000);
   try {
     await waitForUploadSend(helpers,phase);
   } catch(error) {
-    const after=await count();
-    throw Error(error.message+'; '+JSON.stringify({before,after,uploadAttempted:true})+'; no duplicate upload');
+    let after=null;
+    try{after=await helpers.js(ATTACHMENT_COUNT_JS);}catch{}
+    throw Error(error.message+'; '+JSON.stringify({after,uploadAttempted:true})+'; no duplicate upload');
   }
 }
 
