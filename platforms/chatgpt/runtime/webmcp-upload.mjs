@@ -80,14 +80,25 @@ async function domUpload(helpers,file,phase) {
     }
   }
   if (!selector) throw Error('ChatGPT file upload input not found');
-  const before=await helpers.js(ATTACHMENT_COUNT_JS);
-  if(!Number.isInteger(before)||before<0) throw Error('ChatGPT attachment count unavailable');
+  // A URL-prefilled prompt must be ready before selecting the file.
+  // File-only uploads can legitimately start with Send disabled.
+  const waitSend=phase=>waitUntilStable(()=>helpers.js(SEND_ENABLED_JS),v=>v===true,
+    {timeout:phase.endsWith('preflight')?30:120,interval:0.5,stableSamples:3,phase,sleep:helpers.sleep});
+  if(phase==='prompt.md upload') await waitSend(phase+' preflight');
+  // Re-resolve the input after waiting; the site may have replaced it.
+  selector=await helpers.js(FILE_INPUT_JS);
+  if(!selector) throw Error('ChatGPT file upload input not found');
+  const count=async()=>{try{return await helpers.js(ATTACHMENT_COUNT_JS)}catch{return null}};
+  const before=await count();
   await helpers.upload_file(selector,file);
-  await waitUntilStable(async()=>({
-    count:await helpers.js(ATTACHMENT_COUNT_JS),
-    send:await helpers.js(SEND_ENABLED_JS)
-  }),state=>state.count===before+1&&state.send===true,
-    {timeout:120,interval:0.25,stableSamples:2,phase,sleep:helpers.sleep});
+  // Give the asynchronous input change a chance to reach the Send control.
+  await (helpers.sleep||sleep)(1000);
+  try {
+    await waitSend(phase);
+  } catch(error) {
+    const after=await count();
+    throw Error(error.message+'; '+JSON.stringify({before,after,uploadAttempted:true})+'; no duplicate upload');
+  }
 }
 
 // Both providers implement the same verified, one-file-at-a-time operation.

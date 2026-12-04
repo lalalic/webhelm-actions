@@ -381,24 +381,40 @@ test('native upload fails before mutation when authentication is absent',async()
 });
 
 
-test('DOM upload waits for a new attachment and enabled Send, without reading filenames',async()=>{
+test('DOM upload waits only for enabled Send before and after upload',async()=>{
   const f=browserFixture(),original=f.helpers.js;
-  let checks=0;
+  let checks=0,preflightChecks=0;
   f.helpers.js=async script=>{
-    if(script.includes('button[aria-label^="Remove "]'))return f.calls.uploads.length?2:1;
-    if(script===SEND_ENABLED_JS)return ++checks>=3;
+    if(script.includes('button[aria-label^="Remove "]'))throw Error('attachment metadata unavailable');
+    if(script===SEND_ENABLED_JS){
+      if(!f.calls.uploads.length)return ++preflightChecks>=3;
+      return ++checks>=3;
+    }
     return original(script);
   };
-  await withPromptFile(f.helpers,'x'.repeat(2100),async()=>assert.ok(checks>=4));
+  await withPromptFile(f.helpers,'x'.repeat(2100),async()=>{
+    assert.ok(preflightChecks>=5);
+    assert.ok(checks>=5);
+  });
   assert.equal(f.calls.uploads.length,1);
 });
 
-test('an existing attachment and enabled Send do not prove upload',async t=>{
+test('long prompt preflight fails closed without uploading when Send never becomes ready',async t=>{
   const f=browserFixture(),original=f.helpers.js;
   let now=1000;
   t.mock.method(Date,'now',()=>now);
-  f.helpers.sleep=async()=>{now+=61000;};
-  f.helpers.js=async script=>script.includes('button[aria-label^="Remove "]')?1:original(script);
-  await assert.rejects(()=>withPromptFile(f.helpers,'x'.repeat(2100),async()=>assert.fail('sent')),/upload was not observed ready/);
+  f.helpers.sleep=async()=>{now+=10000;};
+  f.helpers.js=async script=>script===SEND_ENABLED_JS?false:original(script);
+  await assert.rejects(()=>withPromptFile(f.helpers,'x'.repeat(2100),async()=>assert.fail('sent')),/upload preflight was not observed ready/);
+  assert.equal(f.calls.uploads.length,0);
+});
+
+test('stalled DOM upload reports optional attachment count without retrying',async t=>{
+  const f=browserFixture(),original=f.helpers.js;
+  let now=1000;
+  t.mock.method(Date,'now',()=>now);
+  f.helpers.sleep=async()=>{if(f.calls.uploads.length)now+=61000;};
+  f.helpers.js=async script=>script===SEND_ENABLED_JS?!f.calls.uploads.length:original(script);
+  await assert.rejects(()=>withPromptFile(f.helpers,'x'.repeat(2100),async()=>assert.fail('sent')),/before":0,"after":1,"uploadAttempted":true.*no duplicate upload/);
   assert.equal(f.calls.uploads.length,1);
 });
